@@ -1,0 +1,170 @@
+# CLAUDE.md — DocuMind
+
+DocuMind is a production-grade **Hybrid RAG + Guardrails + Automated Evaluation** platform for
+enterprise document analysis. It is not an LLM wrapper: every architectural decision is recorded
+in an ADR and must be defensible.
+
+---
+
+## 1. Working rules (read every session)
+
+1. **This file is the single source of truth for every session.** No code may contradict
+   [docs/architecture.md](docs/architecture.md) or the ADRs in [docs/adr/](docs/adr/).
+   If a decision needs to change, **write a new ADR first** (copy
+   [docs/adr/0000-template.md](docs/adr/0000-template.md)), mark the old one as
+   `Superseded by ADR-XXXX`, then change the code.
+2. **Work proceeds phase by phase** (see the roadmap below). The next phase does not start until
+   the current phase's "done" criteria are met: **tests green, lint clean** (ruff, ruff format,
+   mypy strict, import-linter). When a phase is finished, tick its checkbox in this file.
+3. **Paid LLM APIs are never called in tests or CI.** Use the `fake` providers
+   (`providers/llm/fake.py`, fake embeddings/reranker where appropriate).
+4. **No business logic in routers.** Routers parse input, call one service/orchestrator method,
+   and map the result to a response schema. Functions are small, fully typed and as pure as
+   possible; I/O lives at the edges (repositories, providers).
+5. **After every step, give the user short "Why?" notes in Turkish**: which decision was made,
+   what the alternative was, and what it costs. These notes are for the jury and for interview
+   defence.
+6. **Language:** code, comments, docstrings, commit messages and documentation are in
+   **English**. Explanations addressed to the user are in **Turkish**.
+
+### Definition of done (applies to every phase)
+
+- `uv run ruff check .` and `uv run ruff format --check .` pass
+- `uv run mypy src` passes (strict)
+- `uv run lint-imports` passes
+- `uv run pytest -m "not integration"` and `uv run pytest -m integration` are green
+- New behaviour has tests; no paid API calls anywhere in the test suite
+- Docs/ADRs are updated if anything architectural changed
+
+---
+
+## 2. Tech stack (fixed)
+
+| Area | Choice |
+|---|---|
+| Language / packaging | Python 3.12+, **uv** |
+| API | FastAPI (async) |
+| Config / DTOs | Pydantic v2 + pydantic-settings |
+| Persistence | SQLAlchemy 2.0 async (asyncpg) + Alembic |
+| Database | PostgreSQL 17 + pgvector >= 0.8 (HNSW) + tsvector/GIN |
+| Cache | Redis 8 (RediSearch vector index for the semantic cache) |
+| ML | sentence-transformers (embeddings + cross-encoder reranker) |
+| Logging | structlog (JSON) |
+| UI | Streamlit |
+| Runtime | Docker Compose |
+| Tests | pytest, pytest-asyncio, testcontainers |
+| Quality | ruff, mypy (strict), import-linter |
+| CI | GitHub Actions |
+
+**Defaults**
+
+- Embedding model: `BAAI/bge-m3` (dim **1024**)
+- Reranker: `BAAI/bge-reranker-v2-m3`
+- Postgres text-search config is **per collection**: `simple` | `turkish` | `english`
+- LLM: **Ollama** in development; **OpenAI or Anthropic** for eval/demo
+- The **judge model is always different from the generator model**
+
+Not used, by decision (see [ADR-0007](docs/adr/0007-provider-agnostic-ports.md)): LiteLLM, LangChain.
+
+---
+
+## 3. Repository layout (Clean Architecture)
+
+```
+src/documind/
+  main.py                      # app factory + lifespan
+  core/                        # config.py, logging.py, errors.py
+  domain/                      # entities.py, ports.py — pure Python
+  api/                         # deps.py, middleware.py, errors.py, routers/
+  schemas/                     # Pydantic DTOs
+  models/                      # SQLAlchemy ORM models
+  db/                          # session.py
+  repositories/                # ALL SQL lives here
+  services/
+    ingestion/                 # parsers/, chunker.py, pipeline.py
+    retrieval/                 # vector.py, lexical.py, fusion.py, hybrid.py
+    generation/                # prompt_builder.py, answer_service.py
+    guardrails/                # input_guard.py, output_guard.py, citation_verifier.py
+    cache/                     # exact_cache.py, semantic_cache.py
+    rag_orchestrator.py
+  providers/
+    llm/                       # openai, anthropic, gemini, ollama, fake
+    embeddings/
+    reranker/
+    storage/
+    factory.py                 # the ONLY place concrete adapters are chosen
+  workers/
+    ingestion_worker.py
+  observability/               # stopwatch.py, cost.py
+evals/
+  datasets/corpus/
+  datasets/qa_v1.jsonl
+  metrics/
+  judges/prompts/
+  baselines/retrieval_baseline.json
+  runner.py
+  reports/                     # gitignored
+migrations/                    # Alembic
+ui/                            # Streamlit
+tests/unit/
+tests/integration/
+docker/
+.github/workflows/
+docs/adr/
+```
+
+### Dependency rules (enforced in CI by import-linter)
+
+- `documind.domain` imports **nothing** from fastapi, sqlalchemy, redis, asyncpg, and **no other
+  documind layer**.
+- `documind.services` does not import fastapi, `documind.api` or `documind.workers`.
+- `documind.repositories` does not import `documind.services`, `documind.api`,
+  `documind.providers` or `documind.workers`.
+- `documind.providers` does not import `documind.api`, `documind.services`,
+  `documind.repositories` or `documind.workers`.
+- Concrete adapters are selected **only** in `providers/factory.py`, based on settings.
+  Everything else depends on the Protocols in `domain/ports.py`.
+
+---
+
+## 4. Architecture decisions (summary)
+
+Full details: [docs/architecture.md](docs/architecture.md) and the ADRs.
+
+| ADR | Decision |
+|---|---|
+| [0001](docs/adr/0001-postgres-ingestion-queue.md) | Ingestion queue = Postgres `ingestion_jobs` + `FOR UPDATE SKIP LOCKED` worker, document + job in one transaction, lease, exponential backoff |
+| [0002](docs/adr/0002-atomic-chunk-swap.md) | Embeddings computed outside the transaction, then one short transaction swaps chunks, sets READY, bumps `corpus_version` |
+| [0003](docs/adr/0003-structure-aware-chunking.md) | Structure-aware recursive chunking (~450 tokens, ~15% overlap) with contextual chunk headers |
+| [0004](docs/adr/0004-hybrid-retrieval-rrf-rerank.md) | Vector top-50 + lexical top-50 concurrently on two sessions, RRF k=60, top-30 rerank, top-5 |
+| [0005](docs/adr/0005-hallucination-defense-and-guardrails.md) | Evidence gate, `answerable` flag, citation verification; input/output guardrails, delimited context |
+| [0006](docs/adr/0006-generational-semantic-cache.md) | L1 exact + L2 semantic cache with generational keys (collection, corpus_version, prompt_version) |
+| [0007](docs/adr/0007-provider-agnostic-ports.md) | Protocol ports with vendor-native structured output; no LiteLLM/LangChain |
+| [0008](docs/adr/0008-observability-and-evaluation.md) | structlog + `query_logs` stage timings/cost; ablation eval A/B/C with a deterministic retrieval gate in CI |
+
+---
+
+## 5. Commands
+
+```bash
+uv sync                                # install deps (incl. dev group)
+uv run ruff check .                    # lint
+uv run ruff format .                   # format (use --check in CI)
+uv run mypy src                        # strict type check
+uv run lint-imports                    # architecture contracts
+uv run pytest -m "not integration"     # unit tests (no Docker)
+uv run pytest -m integration           # integration tests (testcontainers: Postgres, Redis)
+docker compose up --build              # full stack: api, worker, postgres, redis, ui
+uv run alembic upgrade head            # apply DB migrations
+```
+
+---
+
+## 6. Roadmap
+
+- [ ] **Phase 1: Foundation** — uv project, settings/logging/errors, app factory + lifespan, health endpoint, Docker Compose (Postgres+pgvector, Redis), Alembic with the full schema, domain entities + ports, fake providers, CI (ruff, mypy, import-linter, unit tests).
+- [ ] **Phase 2: Ingestion** — collections/documents API, file storage, parsers, structure-aware chunker, Postgres job queue worker (SKIP LOCKED, lease, backoff), embeddings, atomic chunk swap.
+- [ ] **Phase 3: Retrieval + eval dataset** — vector, lexical, RRF fusion, cross-encoder rerank, retrieval modes A/B/C, eval corpus + `qa_v1.jsonl`, Hit@k/MRR/nDCG, retrieval baseline and CI gate.
+- [ ] **Phase 4: Generation + Guardrails** — prompt builder, LLM providers with native structured output, evidence gate, `answerable` flag, citation verifier, input/output guards, query endpoint.
+- [ ] **Phase 5: Cache + Observability** — L1 exact + L2 semantic cache with generational invalidation, rate limiting, request_id/structured logs, `query_logs` stage timings, token and cost accounting, P95/hit-rate SQL.
+- [ ] **Phase 6: Eval + UI + Polish** — LLM-judge metrics and abstention accuracy, eval runner reports, nightly workflow, Streamlit UI, README, demo script.

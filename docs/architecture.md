@@ -1,0 +1,592 @@
+# DocuMind — Architecture
+
+This document describes the target architecture of DocuMind. It is binding: code that contradicts
+it (or the ADRs in [adr/](adr/)) is not merged. Changes go through a new ADR first.
+
+## 1. Goals and non-goals
+
+**Goals**
+
+- Answer questions over an enterprise document corpus with **verifiable citations**
+  (document, page, quote).
+- **Refuse rather than hallucinate** when the corpus does not contain the answer.
+- Hybrid retrieval (dense + lexical) with reranking, measured by a **reproducible eval** that
+  gates every PR.
+- Operate like a production service: durable ingestion, idempotent uploads, caching with correct
+  invalidation, per-stage latency and cost observability.
+- Stay **provider-agnostic** (OpenAI, Anthropic, Gemini, Ollama, fake).
+
+**Non-goals (for now)**
+
+- Multi-tenant authorization beyond API keys and collections.
+- Agentic multi-step tool use.
+- OCR of scanned documents.
+
+## 2. Layering
+
+Clean Architecture with dependency rules enforced by import-linter (see [CLAUDE.md](../CLAUDE.md)):
+
+| Layer | Package | May depend on |
+|---|---|---|
+| Domain | `documind.domain` | stdlib only |
+| Services | `documind.services` | domain, schemas, core, repositories via ports/DI, observability |
+| Repositories | `documind.repositories` | domain, models, db, core |
+| Providers | `documind.providers` | domain, core |
+| API | `documind.api` | services, schemas, core, providers.factory via deps |
+| Workers | `documind.workers` | services, repositories, providers.factory, core |
+
+Concrete adapters are chosen **only** in `providers/factory.py`.
+
+## 3. Component diagram
+
+```mermaid
+flowchart LR
+    subgraph Clients
+        UI["Streamlit UI"]
+        EXT["API clients"]
+        EVAL["Eval runner"]
+    end
+
+    subgraph API["FastAPI app"]
+        MW["Middleware - request_id, rate limit, logging"]
+        RT["Routers - no business logic"]
+    end
+
+    subgraph Services
+        ORCH["RAG orchestrator"]
+        ING["Ingestion pipeline"]
+        RET["Hybrid retrieval"]
+        GEN["Answer service"]
+        GRD["Guardrails"]
+        CACHE["Exact and semantic cache"]
+    end
+
+    subgraph Ports["Domain ports"]
+        PLLM["LLMProvider"]
+        PEMB["EmbeddingProvider"]
+        PRR["Reranker"]
+        PFS["FileStorage"]
+    end
+
+    subgraph Adapters["providers - chosen in factory"]
+        AL["OpenAI - Anthropic - Gemini - Ollama - Fake"]
+        AE["sentence-transformers bge-m3"]
+        AR["cross-encoder bge-reranker-v2-m3"]
+        AS["Local or object storage"]
+    end
+
+    WK["Ingestion worker"]
+    REPO["Repositories - all SQL"]
+    PG[("PostgreSQL 17 + pgvector")]
+    RD[("Redis 8 + RediSearch")]
+
+    UI --> MW
+    EXT --> MW
+    EVAL --> RET
+    MW --> RT
+    RT --> ORCH
+    RT --> ING
+    ORCH --> GRD
+    ORCH --> CACHE
+    ORCH --> RET
+    ORCH --> GEN
+    RET --> REPO
+    ING --> REPO
+    WK --> ING
+    REPO --> PG
+    CACHE --> RD
+    MW --> RD
+    GEN --> PLLM
+    RET --> PEMB
+    RET --> PRR
+    ING --> PEMB
+    ING --> PFS
+    PLLM -.-> AL
+    PEMB -.-> AE
+    PRR -.-> AR
+    PFS -.-> AS
+```
+
+## 4. Ingestion
+
+See [ADR-0001](adr/0001-postgres-ingestion-queue.md), [ADR-0002](adr/0002-atomic-chunk-swap.md),
+[ADR-0003](adr/0003-structure-aware-chunking.md).
+
+- Upload computes `content_sha256`; `UNIQUE(collection_id, content_sha256)` makes uploads
+  idempotent (a duplicate returns the existing document).
+- The file is written to `FileStorage` under a content-addressed key **before** the transaction;
+  the `documents` row and the `ingestion_jobs` row are then written in **one transaction**
+  (outbox pattern: no dual write between DB and queue).
+- A separate worker process claims jobs with `SELECT … FOR UPDATE SKIP LOCKED`. `locked_at` acts as
+  a **lease**: a `RUNNING` job whose lease has expired is reclaimed by another worker.
+- Retries use exponential backoff via `run_after`; after `max_attempts` the job is `FAILED` and
+  the document is `FAILED` with `error_message`.
+- Embeddings are computed **outside** any transaction; then one short transaction deletes old
+  chunks, inserts new ones, marks the document `READY` and increments
+  `collections.corpus_version`.
+- Document status: `PENDING → PROCESSING → READY | FAILED`.
+  Job status: `QUEUED → RUNNING → SUCCEEDED | FAILED` (a retryable failure returns the job to
+  `QUEUED` with a later `run_after`).
+- **Re-indexing** a READY document keeps it `READY`, and its old chunks are served until the
+  atomic swap (ADR-0002). Progress is visible through `latest_job` in the document resource:
+
+  `GET /v1/documents/{id}`
+
+  ```json
+  {
+    "id": "6f1c…",
+    "collection_id": "a2b9…",
+    "filename": "hr-policy-2024.pdf",
+    "status": "READY",
+    "version": 2,
+    "page_count": 18,
+    "chunk_count": 64,
+    "error_message": null,
+    "created_at": "…",
+    "processed_at": "…",
+    "latest_job": {
+      "id": 42,
+      "status": "RUNNING",
+      "attempts": 1,
+      "max_attempts": 5,
+      "run_after": "…",
+      "last_error": null,
+      "created_at": "…"
+    }
+  }
+  ```
+
+  `latest_job` is the job with the highest `id` for the document. It is `null` only if no job
+  exists. The UI shows "re-processing" when `status = READY` and `latest_job.status` is `QUEUED`
+  or `RUNNING`.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant C as Client
+    participant A as API
+    participant S as FileStorage
+    participant P as Postgres
+    participant W as Worker
+    participant E as Embedding provider
+
+    C->>A: POST document upload
+    A->>A: compute content sha256
+    A->>S: put file under content-addressed key
+    A->>P: BEGIN - insert document PENDING - insert job QUEUED - COMMIT
+    A-->>C: 202 Accepted with document id
+
+    loop poll every few seconds
+        W->>P: claim job FOR UPDATE SKIP LOCKED where QUEUED and run_after due or lease expired
+        P-->>W: job row
+        W->>P: set job RUNNING with locked_by and locked_at - set document PROCESSING
+    end
+
+    W->>S: read file
+    W->>W: parse and structure-aware chunk
+    W->>E: embed chunk texts with contextual headers - no open transaction
+    E-->>W: vectors
+
+    alt success
+        W->>P: BEGIN - delete old chunks - insert new chunks - document READY - corpus_version plus 1 - job SUCCEEDED - COMMIT
+    else retryable error and attempts below max
+        W->>P: attempts plus 1 - job QUEUED - run_after now plus exponential backoff - last_error
+    else attempts exhausted
+        W->>P: job FAILED - document FAILED with error_message
+    end
+```
+
+## 5. Query path
+
+See [ADR-0004](adr/0004-hybrid-retrieval-rrf-rerank.md),
+[ADR-0005](adr/0005-hallucination-defense-and-guardrails.md),
+[ADR-0006](adr/0006-generational-semantic-cache.md),
+[ADR-0008](adr/0008-observability-and-evaluation.md).
+
+1. **Input guard**: length limit, rule-based prompt-injection detection, optional classifier.
+2. **L1 exact cache**: key on the normalized query hash plus collection, `corpus_version`,
+   `prompt_version`. `corpus_version` is read from Postgres (source of truth).
+3. **Embed the query once**; the same vector is reused for L2 and vector search.
+4. **L2 semantic cache**: Redis KNN filtered by collection/corpus_ver/prompt_ver tags,
+   cosine >= 0.95, and numbers/dates in the query must match exactly.
+5. **Parallel hybrid search**: vector top-50 (HNSW cosine) and lexical top-50
+   (`websearch_to_tsquery` + `ts_rank_cd`), each on **its own AsyncSession**.
+6. **RRF fusion** in Python, `k = 60`, keep top-30.
+7. **Cross-encoder rerank** in a worker thread, guarded by a semaphore, keep top-5.
+8. **Evidence gate**: if the max rerank score is below `EVIDENCE_THRESHOLD`, return
+   "Bu bilgi yüklenen belgelerde bulunmuyor." **without calling the LLM**. The score is the
+   sigmoid of the rerank logit, so it lies in [0, 1]. The provisional default is 0.3, calibrated
+   in Phase 4 (ADR-0005). In the `vector` and `hybrid` modes there is no rerank score, and the
+   gate only checks that at least one candidate exists. This also acts as the
+   retrieval-score-based scope check.
+9. **LLM** with vendor-native structured output; sources are shown only as `[S1]..[S5]` inside
+   data delimiters; the model returns `answerable`, `answer`, and `citations[{source_id, quote}]`.
+10. **Output guard**: schema validation, `answerable` check, citation verification
+    (rapidfuzz `partial_ratio >= 90` against the cited chunk). Invalid citations are dropped; if
+    none remain, the answer is refused.
+11. **Citation enrichment** on the server: document name and pages come from the DB, never from
+    the LLM.
+12. **Cache write** (L1 + L2) only for answers that passed guardrails with verified citations.
+13. **query_logs** row with stage timings, tokens, cost, cache status and guardrail verdict
+    (written for every request, including cache hits and refusals).
+
+```mermaid
+flowchart TD
+    Q["Query request"] --> IG{"Input guard passes"}
+    IG -->|no| REJ["Reject - guardrail verdict BLOCKED_INPUT"]
+    IG -->|yes| CV0["Read corpus_version from Postgres"]
+    CV0 --> L1{"L1 exact hit"}
+    L1 -->|hit| R1["Return cached answer - EXACT_HIT"]
+    L1 -->|miss| EMB["Embed query once"]
+    EMB --> L2{"L2 semantic hit - cosine at least 0.95 and same numbers and dates"}
+    L2 -->|hit| R2["Return cached answer - SEMANTIC_HIT"]
+    L2 -->|miss| PAR["Parallel hybrid search"]
+    PAR --> VEC["Vector top 50 - HNSW cosine - session A"]
+    PAR --> LEX["Lexical top 50 - tsvector - session B"]
+    VEC --> RRF["RRF fusion k 60 - keep top 30"]
+    LEX --> RRF
+    RRF --> RR["Cross-encoder rerank in thread - keep top 5"]
+    RR --> EG{"Max rerank score at least EVIDENCE_THRESHOLD"}
+    EG -->|no| ABS["Abstain without LLM call"]
+    EG -->|yes| LLM["LLM structured output - sources labelled S1 to S5"]
+    LLM --> OG{"Output guard - schema valid and answerable"}
+    OG -->|no| ABS
+    OG -->|yes| CIT{"At least one citation verified - partial ratio 90 or more"}
+    CIT -->|no| ABS
+    CIT -->|yes| ENR["Enrich citations with document name and pages from DB"]
+    ENR --> CW["Write L1 and L2 cache"]
+    CW --> RESP["Return answer with citations"]
+    REJ --> LOG["Write query_logs row"]
+    R1 --> LOG
+    R2 --> LOG
+    ABS --> LOG
+    RESP --> LOG
+```
+
+## 6. Evaluation
+
+See [ADR-0008](adr/0008-observability-and-evaluation.md).
+
+- Dataset: `evals/datasets/qa_v1.jsonl`, 25 questions, ~5 unanswerable, each labelled with
+  gold document(s) and page(s). Corpus in `evals/datasets/corpus/`.
+- Ablation configurations: **A** = `vector`, **B** = `hybrid`, **C** = `hybrid_rerank`.
+- Deterministic retrieval metrics (Hit@k, MRR, nDCG) run on **every PR** and are gated against
+  `evals/baselines/retrieval_baseline.json`. The gate fails if **Hit@5 drops by >= 0.04** or
+  **MRR drops by > 0.02**. The gate is deterministic. The tolerance exists because the dataset is
+  small, not to absorb noise: one question equals 0.04 of Hit@5.
+- LLM-judge metrics (Faithfulness, Context Recall, Answer Relevancy) and abstention accuracy run
+  **nightly or manually**; the judge model differs from the generator model.
+- Outputs: `report.json` + `summary.md` in `evals/reports/` (gitignored); summaries are also stored
+  in `eval_runs`.
+
+```mermaid
+flowchart TD
+    DS["qa_v1.jsonl and corpus"] --> ING["Ingest corpus into eval collection"]
+    ING --> A["Config A - vector"]
+    ING --> B["Config B - hybrid"]
+    ING --> C["Config C - hybrid_rerank"]
+    A --> RM["Retrieval metrics - Hit at k - MRR - nDCG"]
+    B --> RM
+    C --> RM
+    C --> GENR["Generate answers with generator model"]
+    GENR --> JM["Judge metrics - Faithfulness - Context Recall - Answer Relevancy"]
+    GENR --> AB["Abstention accuracy on unanswerable questions"]
+    RM --> REP["report.json and summary.md"]
+    JM --> REP
+    AB --> REP
+    REP --> DB["Insert eval_runs row"]
+    RM --> GATE{"Retrieval metrics within tolerance of baseline"}
+    GATE -->|yes| PASS["CI passes"]
+    GATE -->|no| FAIL["CI fails the PR"]
+```
+
+Judge metrics never run in the PR pipeline (paid API calls are forbidden in CI); they run in a
+separate nightly/manual workflow with secrets.
+
+## 7. Database
+
+### 7.1 ER diagram
+
+```mermaid
+erDiagram
+    collections ||--o{ documents : contains
+    collections ||--o{ chunks : "denormalized scope"
+    documents ||--o{ chunks : "split into"
+    documents ||--o{ ingestion_jobs : "processed by"
+    collections ||--o{ query_logs : "queried in"
+
+    collections {
+        uuid id PK
+        text name UK
+        regconfig ts_config
+        bigint corpus_version
+        timestamptz created_at
+    }
+    documents {
+        uuid id PK
+        uuid collection_id FK
+        text filename
+        text mime_type
+        text storage_uri
+        text content_sha256
+        document_status status
+        int version
+        int page_count
+        int chunk_count
+        text error_message
+        timestamptz created_at
+        timestamptz updated_at
+        timestamptz processed_at
+    }
+    ingestion_jobs {
+        bigint id PK
+        uuid document_id FK
+        job_status status
+        int attempts
+        int max_attempts
+        timestamptz run_after
+        text locked_by
+        timestamptz locked_at
+        text last_error
+        timestamptz created_at
+    }
+    chunks {
+        uuid id PK
+        uuid document_id FK
+        uuid collection_id FK
+        int chunk_index
+        text content
+        text section_path
+        int page_start
+        int page_end
+        int token_count
+        text embedding_model
+        vector embedding
+        regconfig ts_config
+        tsvector tsv
+        jsonb metadata
+    }
+    query_logs {
+        uuid id PK
+        text request_id
+        uuid collection_id FK
+        real embed_ms
+        real vector_ms
+        real lexical_ms
+        real fusion_ms
+        real rerank_ms
+        real llm_ms
+        real total_ms
+        text llm_model
+        int prompt_tokens
+        int completion_tokens
+        numeric est_cost_usd
+        real top_rerank_score
+        uuid_array retrieved_chunk_ids
+        cache_status cache_status
+        text guardrail_verdict
+        boolean answerable
+        text retrieval_mode
+        timestamptz created_at
+    }
+    eval_runs {
+        uuid id PK
+        text git_sha
+        text dataset_version
+        jsonb config
+        jsonb summary
+        timestamptz created_at
+    }
+```
+
+### 7.2 DDL
+
+`EMBEDDING_DIM` is a setting (default 1024 for `BAAI/bge-m3`); the migration renders it into the
+column type. Changing the embedding model with a different dimension requires a new migration and
+a re-index.
+
+```sql
+CREATE EXTENSION IF NOT EXISTS vector;      -- pgvector >= 0.8
+CREATE EXTENSION IF NOT EXISTS pgcrypto;    -- gen_random_uuid()
+
+-- Enums --------------------------------------------------------------------
+CREATE TYPE document_status AS ENUM ('PENDING', 'PROCESSING', 'READY', 'FAILED');
+CREATE TYPE job_status      AS ENUM ('QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED');
+CREATE TYPE cache_status    AS ENUM ('MISS', 'EXACT_HIT', 'SEMANTIC_HIT', 'BYPASS');
+
+-- Collections --------------------------------------------------------------
+CREATE TABLE collections (
+    id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    name            text        NOT NULL UNIQUE,
+    ts_config       regconfig   NOT NULL DEFAULT 'simple',   -- simple | turkish | english
+    corpus_version  bigint      NOT NULL DEFAULT 0,          -- bumped on every chunk swap / delete
+    created_at      timestamptz NOT NULL DEFAULT now()
+);
+
+-- Documents ----------------------------------------------------------------
+CREATE TABLE documents (
+    id              uuid            PRIMARY KEY DEFAULT gen_random_uuid(),
+    collection_id   uuid            NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+    filename        text            NOT NULL,
+    mime_type       text            NOT NULL,
+    storage_uri     text            NOT NULL,
+    content_sha256  char(64)        NOT NULL,
+    status          document_status NOT NULL DEFAULT 'PENDING',
+    version         integer         NOT NULL DEFAULT 0,      -- incremented on each successful swap
+    page_count      integer,
+    chunk_count     integer,
+    error_message   text,
+    created_at      timestamptz     NOT NULL DEFAULT now(),
+    updated_at      timestamptz     NOT NULL DEFAULT now(),
+    processed_at    timestamptz,
+    CONSTRAINT uq_documents_collection_sha UNIQUE (collection_id, content_sha256)
+);
+CREATE INDEX ix_documents_collection_status ON documents (collection_id, status);
+
+-- Ingestion jobs (Postgres-backed queue) -----------------------------------
+CREATE TABLE ingestion_jobs (
+    id              bigint      GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    document_id     uuid        NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    status          job_status  NOT NULL DEFAULT 'QUEUED',
+    attempts        integer     NOT NULL DEFAULT 0,
+    max_attempts    integer     NOT NULL DEFAULT 5,
+    run_after       timestamptz NOT NULL DEFAULT now(),
+    locked_by       text,
+    locked_at       timestamptz,                             -- lease start
+    last_error      text,
+    created_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ix_ingestion_jobs_queued_run_after
+    ON ingestion_jobs (run_after) WHERE status = 'QUEUED';
+
+-- Chunks -------------------------------------------------------------------
+CREATE TABLE chunks (
+    id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    document_id     uuid        NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
+    collection_id   uuid        NOT NULL,                    -- deliberate denormalization: filter without JOIN
+    chunk_index     integer     NOT NULL,
+    content         text        NOT NULL,
+    section_path    text,                                    -- e.g. "2 Policy > 2.3 Remote work"
+    page_start      integer     NOT NULL,
+    page_end        integer     NOT NULL,
+    token_count     integer     NOT NULL,
+    embedding_model text        NOT NULL,
+    embedding       vector(1024) NOT NULL,                   -- vector(EMBEDDING_DIM)
+    ts_config       regconfig   NOT NULL,                    -- copied from the collection at swap time
+    tsv             tsvector GENERATED ALWAYS AS (
+                        setweight(to_tsvector(ts_config, coalesce(section_path, '')), 'A') ||
+                        setweight(to_tsvector(ts_config, content), 'B')
+                    ) STORED,
+    metadata        jsonb       NOT NULL DEFAULT '{}'::jsonb,
+    CONSTRAINT uq_chunks_document_index UNIQUE (document_id, chunk_index),
+    CONSTRAINT ck_chunks_page_range CHECK (page_start >= 1 AND page_end >= page_start)
+);
+CREATE INDEX ix_chunks_embedding_hnsw
+    ON chunks USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
+CREATE INDEX ix_chunks_tsv_gin     ON chunks USING gin (tsv);
+CREATE INDEX ix_chunks_collection  ON chunks (collection_id);
+
+-- Query logs ---------------------------------------------------------------
+CREATE TABLE query_logs (
+    id                   uuid          PRIMARY KEY DEFAULT gen_random_uuid(),
+    request_id           text          NOT NULL,
+    collection_id        uuid          REFERENCES collections(id) ON DELETE SET NULL,
+    embed_ms             real,
+    vector_ms            real,
+    lexical_ms           real,
+    fusion_ms            real,
+    rerank_ms            real,
+    llm_ms               real,
+    total_ms             real          NOT NULL,
+    llm_model            text,
+    prompt_tokens        integer,
+    completion_tokens    integer,
+    est_cost_usd         numeric(10,6),
+    top_rerank_score     real,
+    retrieved_chunk_ids  uuid[],
+    cache_status         cache_status  NOT NULL,
+    guardrail_verdict    text          NOT NULL,             -- e.g. PASSED, BLOCKED_INPUT, NO_EVIDENCE, CITATION_FAILED
+    answerable           boolean,
+    retrieval_mode       text          NOT NULL,             -- vector | hybrid | hybrid_rerank
+    created_at           timestamptz   NOT NULL DEFAULT now()
+);
+CREATE INDEX ix_query_logs_created_brin ON query_logs USING brin (created_at);
+
+-- Eval runs ----------------------------------------------------------------
+CREATE TABLE eval_runs (
+    id               uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
+    git_sha          text        NOT NULL,
+    dataset_version  text        NOT NULL,
+    config           jsonb       NOT NULL,
+    summary          jsonb       NOT NULL,
+    created_at       timestamptz NOT NULL DEFAULT now()
+);
+```
+
+### 7.3 Notes
+
+- **HNSW supports at most 2000 dimensions** for the `vector` type. bge-m3 (1024) fits; a larger
+  model would need `halfvec` or dimensionality reduction (new ADR).
+- **Filtered vector search** (`WHERE collection_id = :c`) uses pgvector 0.8's
+  `hnsw.iterative_scan` (set with `SET LOCAL` inside the query transaction, together with
+  `hnsw.ef_search`), so a selective collection filter does not starve the top-k result.
+- `chunks` contains **only chunks of READY documents** (ADR-0002), so the hot path needs no JOIN
+  on `documents.status`.
+- `to_tsvector(regconfig, text)` is immutable, which is what allows the generated `tsv` column to
+  use the per-row `ts_config`. The lexical query uses the same config:
+  `tsv @@ websearch_to_tsquery(:ts_config, :q)` ranked by `ts_rank_cd`.
+- Example reporting queries:
+
+```sql
+-- P95 total latency and cache hit rate over the last 24h
+SELECT
+    percentile_cont(0.95) WITHIN GROUP (ORDER BY total_ms)                AS p95_total_ms,
+    avg((cache_status IN ('EXACT_HIT', 'SEMANTIC_HIT'))::int)::numeric   AS cache_hit_rate,
+    sum(est_cost_usd)                                                    AS cost_usd
+FROM query_logs
+WHERE created_at >= now() - interval '24 hours';
+```
+
+## 8. Redis
+
+| Key | Type | Content | TTL |
+|---|---|---|---|
+| `cache:exact:{coll}:{corpus_ver}:{prompt_ver}:{sha256(norm_query)}` | STRING | answer JSON | 24 h |
+| `cache:sem:{uuid}` | HASH | `collection`, `corpus_ver`, `prompt_ver`, `query`, `embedding` (FLOAT32 bytes), `answer_json`, `created_at` | 24 h |
+| `ratelimit:{api_key}:{window}` | STRING | counter via `INCR` + `EXPIRE` | window length |
+
+Semantic cache index:
+
+```
+FT.CREATE idx:semcache ON HASH PREFIX 1 cache:sem:
+  SCHEMA
+    collection  TAG
+    corpus_ver  TAG
+    prompt_ver  TAG
+    embedding   VECTOR HNSW 6 TYPE FLOAT32 DIM 1024 DISTANCE_METRIC COSINE
+```
+
+Lookup (DIALECT 2): a KNN 1 query pre-filtered by the three tags. RediSearch returns cosine
+**distance**, so `similarity >= 0.95` means `distance <= 0.05`. TAG values containing `-`
+(UUIDs) must be escaped.
+
+## 9. Configuration (selected settings)
+
+| Setting | Default | Used by |
+|---|---|---|
+| `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `BAAI/bge-m3` / `1024` | embeddings, migration |
+| `RERANKER_MODEL` | `BAAI/bge-reranker-v2-m3` | reranker |
+| `LLM_PROVIDER` / `LLM_MODEL` | `ollama` in dev | generation |
+| `JUDGE_PROVIDER` / `JUDGE_MODEL` | must differ from generator | evals |
+| `VECTOR_TOP_K` / `LEXICAL_TOP_K` | 50 / 50 | retrieval |
+| `RRF_K` / `RERANK_CANDIDATES` / `FINAL_TOP_K` | 60 / 30 / 5 | retrieval |
+| `RERANK_CONCURRENCY` | small integer, semaphore size | reranker |
+| `EVIDENCE_THRESHOLD` | 0.3, on the sigmoid of the rerank logit, provisional until the Phase 4 calibration | evidence gate |
+| `CITATION_MIN_PARTIAL_RATIO` | 90 | citation verifier |
+| `SEMANTIC_CACHE_MIN_SIMILARITY` | 0.95 | L2 cache |
+| `CACHE_TTL_SECONDS` | 86400 | L1/L2 cache |
+| `CHUNK_TARGET_TOKENS` / `CHUNK_OVERLAP_RATIO` | 450 / 0.15 | chunker |
+| `JOB_LEASE_SECONDS` / `JOB_MAX_ATTEMPTS` | lease length / 5 | worker |
+| `MAX_QUERY_CHARS` | input guard limit | input guard |
+| `EVAL_GATE_HIT5_FAIL_DROP` | 0.04, fails when the Hit@5 drop is >= this value | CI retrieval gate |
+| `EVAL_GATE_MRR_MAX_DROP` | 0.02, fails when the MRR drop is > this value | CI retrieval gate |
