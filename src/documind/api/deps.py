@@ -47,7 +47,9 @@ def get_providers(container: ContainerDep) -> Providers:
 
 def get_readiness_service(container: ContainerDep, settings: SettingsDep) -> ReadinessService:
     return ReadinessService(
-        default_checks(container.session_factory, container.redis),
+        default_checks(
+            container.session_factory, container.redis, container.expected_schema_revision
+        ),
         timeout_seconds=settings.readiness_timeout_seconds,
     )
 

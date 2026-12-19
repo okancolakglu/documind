@@ -141,6 +141,7 @@ Full details: [docs/architecture.md](docs/architecture.md) and the ADRs.
 | [0006](docs/adr/0006-generational-semantic-cache.md) | L1 exact + L2 semantic cache with generational keys (collection, corpus_version, prompt_version) |
 | [0007](docs/adr/0007-provider-agnostic-ports.md) | Protocol ports with vendor-native structured output; no LiteLLM/LangChain |
 | [0008](docs/adr/0008-observability-and-evaluation.md) | structlog + `query_logs` stage timings/cost; ablation eval A/B/C with a deterministic retrieval gate in CI |
+| [0009](docs/adr/0009-readiness-checks-schema-version.md) | `/ready` also checks that `alembic_version` equals the code's Alembic head; mismatch or missing → 503 |
 
 ---
 
@@ -169,10 +170,13 @@ uv run alembic upgrade head --sql      # render the migration DDL for review (no
 - `.gitattributes` forces LF line endings, because the Docker image and CI run on Linux.
 - Integration tests and `docker compose` need a running Docker daemon. Without one, the
   integration tests are skipped, not failed.
-- On this machine an older, unrelated compose stack also uses the project name `documind`, and
-  its volumes (`documind_pgdata`, `documind_redisdata`) hold a different schema that also has an
-  Alembic revision `0001`. This stack therefore uses its own volume names (`postgres_data`,
-  `api_storage`). Never delete those older volumes without asking the user.
+- The compose project is named **`documind-rag`** (top-level `name:` in docker-compose.yml), so
+  containers, networks and volumes are `documind-rag_*` / `documind-rag-*`. On this machine an
+  older, unrelated compose project called `documind` exists. Its volumes (`documind_pgdata`,
+  `documind_redisdata`) hold a different schema that also records Alembic revision `0001`. In
+  Phase 1 our stack accidentally reused them, which led to ADR-0009. The leftover `documind_*`
+  volumes (including `documind_postgres_data`, `documind_api_storage` and `documind_storage`
+  from our own early runs) are **not touched**. Never delete them without asking the user.
 
 ---
 

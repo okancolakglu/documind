@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     db_max_overflow: int = Field(default=10, ge=0)
     redis_url: SecretStr = SecretStr("redis://localhost:6379/0")
     readiness_timeout_seconds: float = Field(default=2.0, gt=0)
+    # Read once at startup to learn the Alembic head revision the code expects (ADR-0009).
+    alembic_config: Path = Path("alembic.ini")
 
     # --- Providers ---------------------------------------------------------
     llm_provider: LLMProviderName = LLMProviderName.FAKE

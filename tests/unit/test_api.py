@@ -16,7 +16,7 @@ from documind.api.deps import get_readiness_service
 from documind.core.errors import NotFoundError
 from documind.core.logging import _HANDLER_MARKER
 from documind.main import create_app
-from documind.services.readiness import ReadinessService
+from documind.services.readiness import ReadinessCheckError, ReadinessService
 from tests.conftest import make_settings
 
 HEX32 = re.compile(r"^[0-9a-f]{32}$")
@@ -190,3 +190,20 @@ async def test_unhandled_exception_renders_traceback_without_locals(
     assert exception["exc_value"] == "kaboom"
     assert exception["frames"], "traceback frames must be logged"
     assert all("locals" not in frame for frame in exception["frames"])
+
+
+async def test_ready_503_exposes_schema_mismatch_details(
+    app: FastAPI, client: httpx.AsyncClient
+) -> None:
+    async def schema() -> None:
+        raise ReadinessCheckError(
+            "schema revision mismatch", {"expected": "0001", "found": "deadbeef"}
+        )
+
+    stub_readiness(app, ReadinessService({"postgres": _ok, "schema": schema}, timeout_seconds=1))
+    response = await client.get("/ready")
+    assert response.status_code == 503
+    check = response.json()["checks"]["schema"]
+    assert check["ok"] is False
+    assert check["error"] == "schema revision mismatch"
+    assert check["details"] == {"expected": "0001", "found": "deadbeef"}

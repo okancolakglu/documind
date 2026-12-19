@@ -15,6 +15,7 @@ class CheckStatus(BaseModel):
     ok: bool
     latency_ms: float
     error: str | None = None
+    details: dict[str, str | None] = {}
 
 
 class ReadinessResponse(BaseModel):

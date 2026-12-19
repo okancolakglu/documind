@@ -3,8 +3,14 @@ from __future__ import annotations
 import asyncio
 import time
 
+import pytest
+
 from documind.repositories.health import parse_version
-from documind.services.readiness import ReadinessService
+from documind.services.readiness import (
+    ReadinessCheckError,
+    ReadinessService,
+    evaluate_schema_revision,
+)
 
 
 async def ok() -> None:
@@ -50,3 +56,46 @@ def test_parse_version() -> None:
     assert parse_version("0.8.0") == (0, 8, 0)
     assert parse_version("0.10.1") > (0, 8)
     assert parse_version("0.7.4") < (0, 8)
+
+
+# ------------------------------------------------------------------ details and schema (ADR-0009)
+
+
+async def test_successful_check_details_are_reported() -> None:
+    async def with_details() -> dict[str, str | None]:
+        return {"version": "0.8.0"}
+
+    report = await ReadinessService({"pgvector": with_details}, timeout_seconds=1).run()
+    assert report.checks[0].details == {"version": "0.8.0"}
+
+
+async def test_expected_failure_exposes_message_and_details() -> None:
+    async def mismatch() -> None:
+        raise ReadinessCheckError("schema revision mismatch", {"expected": "a", "found": "b"})
+
+    check = (await ReadinessService({"schema": mismatch}, timeout_seconds=1).run()).checks[0]
+    assert not check.ok
+    assert check.error == "schema revision mismatch"
+    assert check.details == {"expected": "a", "found": "b"}
+
+
+def test_schema_revision_match() -> None:
+    assert evaluate_schema_revision("0001", ("0001",)) == {"expected": "0001", "found": "0001"}
+
+
+@pytest.mark.parametrize(
+    ("found", "message", "found_text"),
+    [
+        (None, "alembic_version table not found", None),
+        ((), "no schema revision recorded", None),
+        (("deadbeef",), "schema revision mismatch", "deadbeef"),
+        (("0000",), "schema revision mismatch", "0000"),
+        (("0001", "0002"), "schema revision mismatch", "0001,0002"),
+    ],
+)
+def test_schema_revision_problems_fail(
+    found: tuple[str, ...] | None, message: str, found_text: str | None
+) -> None:
+    with pytest.raises(ReadinessCheckError, match=message) as info:
+        evaluate_schema_revision("0001", found)
+    assert info.value.details == {"expected": "0001", "found": found_text}

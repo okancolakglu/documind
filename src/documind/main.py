@@ -17,6 +17,7 @@ from documind.api.middleware import RequestContextMiddleware
 from documind.api.routers import health
 from documind.core.config import Settings, get_settings
 from documind.core.logging import configure_logging, get_logger
+from documind.db.migrations import read_head_revision
 from documind.db.session import create_engine, create_redis, create_session_factory
 from documind.providers.factory import build_providers
 
@@ -26,6 +27,8 @@ logger = get_logger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
+    # Read before anything is opened: a missing or branched migration set fails startup.
+    expected_revision = read_head_revision(settings.alembic_config)
     engine = create_engine(settings)
     redis = create_redis(settings)
     app.state.container = AppContainer(
@@ -34,8 +37,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         session_factory=create_session_factory(engine),
         redis=redis,
         providers=build_providers(settings),
+        expected_schema_revision=expected_revision,
     )
-    logger.info("startup", environment=settings.environment.value, version=__version__)
+    logger.info(
+        "startup",
+        environment=settings.environment.value,
+        version=__version__,
+        schema_revision=expected_revision,
+    )
     try:
         yield
     finally:

@@ -1,4 +1,7 @@
-name: documind
+# A unique project name, so this stack never shares containers, networks or volumes with an
+# unrelated compose project called "documind" on the same machine. All volumes become
+# documind-rag_<name>.
+name: documind-rag
 
 x-app: &app
   build:
@@ -71,8 +74,6 @@ services:
     volumes:
       - ollama_models:/root/.ollama
 
-# Volume names are specific to this stack, so an older stack with the same project name
-# (for example one that used `pgdata`) is never reused by accident.
 volumes:
   postgres_data:
   api_storage:

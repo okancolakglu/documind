@@ -2,8 +2,8 @@
 
 * ``GET /health``: liveness. It touches no dependency, so a database outage never makes the
   orchestrator restart healthy API processes.
-* ``GET /ready``: readiness. It checks Postgres, pgvector and Redis, and returns 503 when one of
-  them fails, so the load balancer stops routing traffic here.
+* ``GET /ready``: readiness. It checks Postgres, pgvector, the schema revision (ADR-0009) and
+  Redis, and returns 503 when one of them fails, so the load balancer stops routing traffic here.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ async def ready(response: Response, service: ReadinessServiceDep) -> ReadinessRe
     return ReadinessResponse(
         status="ready" if report.ready else "not_ready",
         checks={
-            c.name: CheckStatus(ok=c.ok, latency_ms=c.latency_ms, error=c.error)
+            c.name: CheckStatus(ok=c.ok, latency_ms=c.latency_ms, error=c.error, details=c.details)
             for c in report.checks
         },
     )

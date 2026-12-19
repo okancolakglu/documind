@@ -18,3 +18,5 @@ class AppContainer:
     session_factory: async_sessionmaker[AsyncSession]
     redis: Redis
     providers: Providers
+    # Alembic head of the migrations shipped with this code, read once at startup (ADR-0009).
+    expected_schema_revision: str

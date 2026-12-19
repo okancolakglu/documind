@@ -29,6 +29,19 @@ async def check_pgvector(session: AsyncSession) -> str:
     return str(version)
 
 
+async def current_schema_revisions(session: AsyncSession) -> tuple[str, ...] | None:
+    """Revisions recorded in ``alembic_version``.
+
+    Returns None if the table does not exist, and an empty tuple if it exists but is empty (for
+    example after ``alembic downgrade base``).
+    """
+    exists = await session.scalar(text("SELECT to_regclass('alembic_version') IS NOT NULL"))
+    if not exists:
+        return None
+    rows = await session.scalars(text("SELECT version_num FROM alembic_version ORDER BY 1"))
+    return tuple(str(row) for row in rows)
+
+
 def parse_version(version: str) -> tuple[int, ...]:
     parts: list[int] = []
     for piece in version.split("."):
