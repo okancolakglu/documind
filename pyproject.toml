@@ -95,8 +95,17 @@ plugins = ["pydantic.mypy"]
 warn_unreachable = true
 
 [[tool.mypy.overrides]]
-# These libraries ship without type information.
-module = ["pgvector.*", "asyncpg.*", "testcontainers.*", "sentence_transformers.*", "pymupdf.*"]
+# Untyped libraries, plus the optional `ml` extra (sentence-transformers, torch): CI's lint job
+# installs without that extra, so its imports must not need to resolve. The adapters import
+# them lazily and keep the model objects typed as Any.
+module = [
+    "pgvector.*",
+    "asyncpg.*",
+    "testcontainers.*",
+    "sentence_transformers.*",
+    "torch.*",
+    "pymupdf.*",
+]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
