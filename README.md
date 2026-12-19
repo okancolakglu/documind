@@ -4,9 +4,14 @@ Production-grade **Hybrid RAG + Guardrails + Automated Evaluation** for enterpri
 Every architectural decision is recorded: see [docs/architecture.md](docs/architecture.md) and
 the ADRs in [docs/adr/](docs/adr/).
 
-> Status: **Phase 1 (Foundation)**. App skeleton, configuration, schema, fake providers, health
-> and readiness probes, Docker and CI. Ingestion, retrieval and generation arrive in later phases
-> (see the roadmap in [CLAUDE.md](CLAUDE.md)).
+> Status: **Phase 3 (Retrieval + evaluation) complete.**
+>
+> - Ingestion: Postgres job queue, structure-aware chunking, atomic chunk swap.
+> - Hybrid retrieval: pgvector HNSW + Postgres full-text search, RRF, cross-encoder rerank.
+> - Debug endpoint: `/v1/search`, which is off in prod.
+> - Reproducible retrieval evaluation with a two-tier CI gate.
+>
+> Generation and guardrails arrive in Phase 4 (see the roadmap in [CLAUDE.md](CLAUDE.md)).
 
 ## Quick start (Docker)
 
@@ -41,13 +46,69 @@ Quality gates (the same ones CI runs):
 
 ```bash
 uv run ruff check . && uv run ruff format --check .
-uv run mypy src
+uv run mypy src evals
 uv run lint-imports                    # architecture contracts
 uv run pytest -m "not integration"     # unit tests, no Docker needed
 uv run pytest -m integration           # testcontainers: real Postgres + pgvector, Redis
 ```
 
 Review the migration DDL without a database: `uv run alembic upgrade head --sql`.
+
+## Retrieval evaluation
+
+Corpus: four public PDFs (İş Kanunu 4857, KVKK 6698, NIST CSF 2.0, NIST AI RMF 1.0).
+
+Dataset: 25 hand-labelled questions in [evals/datasets/qa_v1.jsonl](evals/datasets/qa_v1.jsonl).
+20 are answerable and 5 are unanswerable. Each label is gold evidence text checked against the
+PDFs ([ADR-0013](docs/adr/0013-evaluation-dataset-and-relevance.md)).
+
+Models: bge-m3 embeddings and `gte-multilingual-reranker-base`, with 20 candidates and
+`max_length` 512 ([ADR-0012](docs/adr/0012-reranker-model-and-budget.md)).
+
+Hardware: CPU only. The table below is the committed nightly baseline,
+[evals/baselines/retrieval_baseline.json](evals/baselines/retrieval_baseline.json):
+
+| config | Hit@1 | Hit@5 | MRR@10 | coverage nDCG@5 | Recall@5 | p50 / p95 latency |
+|---|---|---|---|---|---|---|
+| A `vector` | 0.700 | 0.900 | 0.815 | 0.795 | 0.850 | 50 / 54 ms |
+| B `hybrid` (RRF, no rerank) | 0.550 | 0.850 | 0.705 | 0.730 | 0.825 | 51 / 56 ms |
+| C `hybrid_rerank` (default) | **0.800** | **1.000** | **0.879** | **0.893** | **0.975** | 2.8 / 4.7 s |
+
+> **Read with care: the dataset is small.** There are 20 answerable questions, so one question
+> moves Hit@k by 0.05. **Most differences in this table are one or two questions.** The
+> reranker and its settings were chosen on these same questions, so C's numbers are
+> optimistic (selection bias). Phase 6 re-validates them with bootstrap confidence intervals
+> and new questions.
+>
+> The latency is a CPU demo figure. Production needs a GPU or a smaller reranker.
+
+What the numbers do show:
+
+- **Rerank pays for itself.** The fused top-20 already holds every gold passage (candidate
+  recall 1.0), and the cross-encoder orders them.
+- **Unreranked RRF hybrid is worse than vector alone** with a strong embedding. It is a
+  measurement point, not a production mode ([ADR-0004](docs/adr/0004-hybrid-retrieval-rrf-rerank.md)).
+
+Reproduce:
+
+```bash
+uv sync --extra ml
+docker compose up -d postgres
+uv run python -m evals.runner --stage retrieval --configs vector,hybrid,hybrid_rerank \
+    --database-url postgresql+asyncpg://documind:documind@localhost:5432/postgres
+uv run python -m evals.gate check --report evals/reports/<ts>/report.json \
+    --baseline evals/baselines/retrieval_baseline.json
+```
+
+The runner creates a throwaway database (`documind_eval_<ts>`) and drops it afterwards. It
+ingests the corpus through the production pipeline and writes `report.json` and `summary.md`
+to `evals/reports/<ts>/`.
+
+CI runs two tiers ([ADR-0008](docs/adr/0008-observability-and-evaluation.md)):
+
+- **Every PR:** a small-model gate (MiniLM, configs A/B), about 1.5 min, against
+  `retrieval_baseline.minilm.json`.
+- **Nightly and on demand:** the full A/B/C with the production models.
 
 ## Layout
 
@@ -56,6 +117,7 @@ src/documind/   main.py, core/, domain/, api/, schemas/, models/, db/, repositor
                 services/, providers/, workers/, observability/
 migrations/     hand-written Alembic migrations
 tests/          unit/ (no infrastructure) and integration/ (testcontainers)
+evals/          corpus + dataset, metrics, runner, gate, baselines (reports/ is gitignored)
 docker/         Dockerfile
 docs/           architecture.md and ADRs
 ```

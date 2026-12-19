@@ -1,6 +1,6 @@
 # ADR-0003: Structure-aware recursive chunking with contextual headers
 
-- **Status:** Accepted (amended in Phase 2: parsing, tokenizer, licences)
+- **Status:** Accepted (amended in Phase 2: parsing, tokenizer, licences; Phase 3: structural markers, front-matter rules)
 - **Date:** 2026-12-19
 - **Related:** [ADR-0004](0004-hybrid-retrieval-rrf-rerank.md), [ADR-0005](0005-hallucination-defense-and-guardrails.md)
 
@@ -50,6 +50,39 @@ results are reproducible and re-indexing produces stable chunks.
   page) are removed. A paragraph that continues on the next page (no sentence end, next block
   starts lower-case) is merged and gets `page_end`, so citations show the right page range.
   Scanned PDFs without a text layer fail with a permanent error; OCR is out of scope.
+- **Structural markers (Phase 3).** Each collection stores a list of lower-case regexes
+  (`collections.structural_markers`, migration 0003). The default list is stored on the row
+  at creation time: `^madde\s+\d+`, `^(ek|geçici)\s+madde\s+\d+`, `^article\s+\d+`.
+  Storing it means a later change of the defaults never silently re-chunks an existing
+  collection. A body paragraph whose start matches a marker opens a sub-section: the marker,
+  in the document's own spelling ("Madde 7", "GEÇİCİ MADDE 1"), becomes the last level of
+  `section_path`. It stays there for the following paragraphs, and so for every chunk of a
+  long article, until the next marker or heading. Two consequences:
+  - chunks never mix two articles;
+  - the article number is in the contextual header (`embed_text`) and, with weight A, in
+    `tsv`, so "Madde 17" queries find the article.
+
+  Patterns match **case-folded** text (`fold_case` with the collection language), not
+  `re.IGNORECASE`. We measured that Python's IGNORECASE treats i, ı, I and İ as one letter
+  (`re.match("ilik", "ILIK", re.I)` matches), so it conflates two Turkish letters, and it
+  would be a different rule from lexical search (ADR-0011). Patterns with upper-case letters
+  are rejected with 422. They run only on the first 80 characters of a paragraph, which bounds
+  the cost of a bad user-supplied pattern. Measured on İş Kanunu: all 121 articles, 3 Ek and
+  12 Geçici Madde are labelled.
+- **Front matter and layout rules (Phase 3)** in the PDF style path:
+  - PyMuPDF splits a visual row at tab-aligned columns ("Kanun Numarası" | ": 4857"). Line
+    fragments on the same row (|Δy| ≤ 1.5 pt) are re-joined, and a row that reads
+    "label : value" is never a heading;
+  - a heading candidate with no body text before the next heading of the same or a higher
+    level is demoted to body text (front-matter labels, layout noise). Stacked headings of one
+    style are still an outline, because body text follows inside them;
+  - superscript digit spans (footnote references such as "uzaktan çalışma⁵") are dropped. Left
+    in, they glued onto the heading and, being non-bold, hid it from the bold rule;
+  - a line opening a numbered clause ("Madde 14 -", "Geçici Madde 3 -") always starts a new
+    paragraph, even inside a PDF text block, and is never a heading, even when bold.
+
+  Regression tests cover the İş Kanunu front page and each rule. The corpus test checks the
+  real file: page-1 headings are only "İŞ KANUNU" and the first chapter chain.
 - **Markdown:** ATX and setext headings; fenced code is kept as text and never read as
   headings; everything is page 1.
 - **Licence note:** PyMuPDF is AGPL-3.0 (or commercial). That is fine for this open-source
@@ -83,8 +116,26 @@ results are reproducible and re-indexing produces stable chunks.
 - Quality depends on parsers detecting headings; documents with poor structure degrade to
   paragraph/sentence splitting. The style heuristic is tuned on real documents (İş Kanunu: 182
   headings with correct chains; NIST CSF 2.0 through its outline). Front matter can still
-  produce noise headings, such as "Kanun Numarası".
+  produce noise headings; the Phase 3 rules removed the ones found on İş Kanunu.
 - Overlap increases index size by ~15%.
+
+### Known limitations (measured in Phase 3)
+
+- **Definition articles are diluted.** A legal "definitions" article (KVKK MADDE 3: a dozen
+  terms defined in one article) becomes one or two chunks. The chunk's embedding averages all
+  definitions, so a question about one of them ranks it low. qa_v1 q12 ("which qualities must
+  consent have to be valid?" vs the definition of *açık rıza*) is the worst question of the
+  set: vector rank 7, lexical rank 19 ("onay" ≠ "rıza"), and the reranker prefers MADDE 5/6,
+  which use the term without defining it. **Not changed** in Phase 3: a per-item split rule for
+  definition lists would be tuned on a single question. Revisit when the dataset has more
+  definition questions (Phase 6).
+- **Repeated table headers.** A column header repeated on fewer than half of the pages
+  ("Categories Subcategories" on 8 of the 48 AI RMF pages) stays in the text. Lowering the
+  repeat threshold would also remove genuine headings (see `evals/tools/parse_report.py`).
+- **Wrong bookmarks.** Some publishers' bookmarks lack the section numbers or point to the
+  wrong page (NIST AI RMF). The parser matches bookmark titles to headings without the
+  enumeration and looks one page further, then forward for long titles. If fewer than half
+  of the bookmarks match, it falls back to the style heuristic.
 
 ## Verification
 

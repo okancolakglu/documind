@@ -1,0 +1,62 @@
+{
+  "tier": "pr",
+  "rules": {
+    "hit5_fail_drop": 0.04,
+    "mrr_max_drop": 0.025
+  },
+  "fingerprint": {
+    "dataset_sha256": "e1354e4953f5617a5d9a2dae8ee8d0d8f6ab366f8783298a42ebecb155094b15",
+    "lexical_match": "any",
+    "embedding": {
+      "model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+      "revision": "e8f8c211226b894fcb81acc59f3b34ba3efd5f42",
+      "dim": 384,
+      "max_seq_length": 128,
+      "batch_size": 32
+    },
+    "default_reranker": null,
+    "rerank_max_length": 512,
+    "retrieval": {
+      "vector_top_k": 50,
+      "lexical_top_k": 50,
+      "rrf_k": 60,
+      "fusion_top_k": 20,
+      "top_k": 10,
+      "lexical_weight": 1.0
+    },
+    "hnsw_ef_search": 100,
+    "chunking": {
+      "tokenizer": "cl100k_base",
+      "target": 450,
+      "overlap": 0.15
+    }
+  },
+  "metrics": {
+    "vector": {
+      "hit@1": 0.45,
+      "hit@3": 0.55,
+      "hit@5": 0.65,
+      "mrr@10": 0.5266666666666666,
+      "ndcg@5": 0.5307865652568029,
+      "cov_ndcg@5": 0.5392111531249315,
+      "recall@5": 0.65
+    },
+    "hybrid": {
+      "hit@1": 0.4,
+      "hit@3": 0.6,
+      "hit@5": 0.75,
+      "mrr@10": 0.5421428571428571,
+      "ndcg@5": 0.5873631571646769,
+      "cov_ndcg@5": 0.5948459118879392,
+      "recall@5": 0.75
+    }
+  },
+  "generated_from": {
+    "started": "2026-12-19T23:12:54+00:00",
+    "git": {
+      "sha": "b9e5a3a",
+      "dirty": true
+    },
+    "answerable_questions": 20
+  }
+}

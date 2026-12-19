@@ -78,20 +78,46 @@ async def test_real_pdfs_become_ready_with_pages_and_headings(env: Env) -> None:
             "SELECT section_path FROM chunks WHERE document_id = :id", id=kanun_id
         )
     }
-    assert "BİRİNCİ BÖLÜM > Genel Hükümler > Amaç ve kapsam" in sections
+    # Structural markers: the article number is the last level of every article's chunks.
+    assert "BİRİNCİ BÖLÜM > Genel Hükümler > Amaç ve kapsam > Madde 1" in sections
+    articles = {s.rsplit(" > ", 1)[-1] for s in sections if s}
+    assert {f"Madde {n}" for n in range(1, 122)} <= articles
+    assert {"Ek Madde 1", "Geçici Madde 1", "Geçici Madde 12"} <= articles
+    # A footnote reference ("uzaktan çalışma⁵") no longer hides the article's heading.
+    assert any(
+        s and s.endswith("Çağrı üzerine çalışma ve uzaktan çalışma > Madde 14") for s in sections
+    )
+    # Regression: the front page's "Key : Value" rows are not headings.
+    first_page = await env.rows(
+        "SELECT DISTINCT section_path FROM chunks WHERE document_id = :id AND page_start = 1",
+        id=kanun_id,
+    )
+    assert {r[0] for r in first_page} <= {
+        "İŞ KANUNU",
+        "BİRİNCİ BÖLÜM > Genel Hükümler > Amaç ve kapsam > Madde 1",
+        "BİRİNCİ BÖLÜM > Genel Hükümler > Tanımlar > Madde 2",
+    }
+    assert not any("Kanun Numarası" in (s or "") or "Kabul Tarihi" in (s or "") for s in sections)
     assert any(
         s and s.startswith("İKİNCİ BÖLÜM > İş Sözleşmesi, Türleri ve Feshi") for s in sections
     )
 
-    samples = await env.rows(
-        "SELECT section_path, page_start, page_end, content FROM chunks "
-        "WHERE document_id = :id AND (section_path LIKE '%Amaç ve kapsam' "
-        "OR section_path LIKE '%Süreli fesih' OR page_start <> page_end) "
-        "ORDER BY (section_path LIKE '%Amaç ve kapsam') DESC, "
-        "(page_start <> page_end) DESC, chunk_index "
-        "LIMIT 3",
-        id=kanun_id,
-    )
+    # The same three chunks shown in the Phase 2 report, found by their opening text.
+    samples = []
+    for opening in (
+        "Madde 1 - Bu Kanunun amacı",
+        "Madde 6 - İşyeri veya",
+        "f) İşletmenin ortalama",
+    ):
+        rows = await env.rows(
+            "SELECT section_path, page_start, page_end, content FROM chunks "
+            "WHERE document_id = :id AND position(:opening in content) > 0 "
+            "ORDER BY position(:opening in content), chunk_index LIMIT 1",
+            id=kanun_id,
+            opening=opening,
+        )
+        assert rows, opening
+        samples.append(rows[0])
     stats = await env.rows(
         "SELECT d.filename, d.page_count, d.chunk_count, round(avg(c.token_count)) "
         "FROM documents d JOIN chunks c ON c.document_id = d.id GROUP BY 1, 2, 3 ORDER BY 1"

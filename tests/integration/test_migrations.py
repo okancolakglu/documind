@@ -10,7 +10,7 @@ from alembic import command
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-from tests.integration.conftest import alembic_config
+from tests.integration.conftest import HEAD_REVISION, alembic_config
 
 APP_TABLES = {"collections", "documents", "ingestion_jobs", "chunks", "query_logs", "eval_runs"}
 APP_TYPES = {"document_status", "job_status", "cache_status"}
@@ -57,10 +57,10 @@ def test_upgrade_downgrade_upgrade(fresh_database_url: str) -> None:
     tables, types, version = snapshot(fresh_database_url)
     assert tables >= APP_TABLES
     assert types == APP_TYPES
-    assert version == "0002"
+    assert version == HEAD_REVISION
 
-    command.downgrade(cfg, "0001")  # step down one revision: 0002's downgrade is exercised
-    assert snapshot(fresh_database_url)[2] == "0001"
+    command.downgrade(cfg, "-1")  # one step down: the newest downgrade is exercised
+    assert snapshot(fresh_database_url)[2] != HEAD_REVISION
     command.upgrade(cfg, "head")
 
     command.downgrade(cfg, "base")
@@ -73,7 +73,7 @@ def test_upgrade_downgrade_upgrade(fresh_database_url: str) -> None:
     tables, types, version = snapshot(fresh_database_url)
     assert tables >= APP_TABLES
     assert types == APP_TYPES
-    assert version == "0002"
+    assert version == HEAD_REVISION
 
 
 def test_offline_sql_is_reviewable(fresh_database_url: str) -> None:

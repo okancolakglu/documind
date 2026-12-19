@@ -207,3 +207,25 @@ async def test_ready_503_exposes_schema_mismatch_details(
     assert check["ok"] is False
     assert check["error"] == "schema revision mismatch"
     assert check["details"] == {"expected": "0001", "found": "deadbeef"}
+
+
+def _paths(application: FastAPI) -> set[str]:
+    return set(application.openapi()["paths"])
+
+
+def test_search_debug_endpoint_exists_outside_production() -> None:
+    assert "/v1/search" in _paths(create_app(make_settings(environment="dev")))
+
+
+def test_search_debug_endpoint_is_not_registered_in_production() -> None:
+    assert "/v1/search" not in _paths(create_app(make_settings(environment="prod")))
+
+
+async def test_search_debug_endpoint_returns_404_in_production() -> None:
+    application = create_app(make_settings(environment="prod"))
+    transport = httpx.ASGITransport(app=application)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(
+            "/v1/search", params={"q": "x", "collection_id": "00000000-0000-0000-0000-000000000000"}
+        )
+    assert response.status_code == 404

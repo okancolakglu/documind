@@ -1,8 +1,8 @@
 # ADR-0008: Observability via query_logs and automated evaluation with a CI gate
 
-- **Status:** Accepted
+- **Status:** Accepted (amended in Phase 3: two-tier retrieval gate, MRR tolerance for 20 answerable questions, setup fingerprint, determinism)
 - **Date:** 2026-12-19
-- **Related:** [ADR-0004](0004-hybrid-retrieval-rrf-rerank.md), [ADR-0005](0005-hallucination-defense-and-guardrails.md), [ADR-0006](0006-generational-semantic-cache.md), [architecture.md §6](../architecture.md#6-evaluation)
+- **Related:** [ADR-0012](0012-reranker-model-and-budget.md), [ADR-0013](0013-evaluation-dataset-and-relevance.md), [ADR-0004](0004-hybrid-retrieval-rrf-rerank.md), [ADR-0005](0005-hallucination-defense-and-guardrails.md), [ADR-0006](0006-generational-semantic-cache.md), [architecture.md §6](../architecture.md#6-evaluation)
 
 ## Context
 
@@ -57,6 +57,47 @@ regressions without paid API calls in CI.
 - `evals/runner.py` writes `report.json` + `summary.md` to `evals/reports/` (gitignored) and
   inserts an `eval_runs` row (`git_sha`, `dataset_version`, `config`, `summary`).
 
+## Phase 3 amendments
+
+1. **Two tiers instead of one.** The production models do not fit a PR budget on a CPU
+   runner. The cross-encoder needs about 2.8 s per question (75 s for the set). bge-m3 must
+   embed 398 chunks, and the two models are a 2.8 GB download. So:
+
+   | tier | trigger | models | configs | baseline |
+   |---|---|---|---|---|
+   | **PR gate** | every PR and push to main (`ci.yml`, job `retrieval-gate`) | `paraphrase-multilingual-MiniLM-L12-v2` (pinned), no reranker | A vector, B hybrid | `evals/baselines/retrieval_baseline.minilm.json` |
+   | **Nightly** | cron 03:00 UTC + `workflow_dispatch` (`nightly-eval.yml`) | bge-m3 + gte-multilingual-reranker-base 20/512 (ADR-0012) | A, B, C | `evals/baselines/retrieval_baseline.json` |
+
+   The PR tier still runs on **every PR**. It guards everything that is not a model: parser,
+   chunker, lexical SQL, fusion and the eval code. Model quality is guarded nightly.
+   Measured PR-tier cost in a Linux container (`python:3.12-bookworm-slim` with uv):
+   `uv sync --extra ml` took 48 s cold (setup-uv caches it in CI), and the eval took 27 s,
+   ingestion included. The model (470 MB) is cached by `actions/cache` under its revision.
+   That is about 1.5 min plus runner start-up, well within the 3-minute target.
+2. **Gate rule values.** Retrieval metrics are averaged over the **20 answerable** questions,
+   not 25. The Hit@5 rule is unchanged: a drop of ≥ 0.04 fails, and one lost question is
+   0.05. The MRR rule exists to tolerate a single 1 → 2 slip, which is now 0.5/20 = 0.025, so
+   its default becomes **0.025** (was 0.02, derived from n = 25). Hit@1/3, nDCG and Recall
+   are printed with their deltas but do not gate. The rules are stored in the baseline file
+   and can be overridden with `EVAL_GATE_HIT5_FAIL_DROP` / `EVAL_GATE_MRR_MAX_DROP`
+   (`evals/gate.py`).
+3. **Setup fingerprint.** A baseline stores the dataset hash, the embedding and reranker
+   revisions, and the retrieval, chunking and lexical-match settings. If any of them differs,
+   the check fails with "regenerate the baseline". Comparing numbers from different setups
+   would be meaningless, and a silent pass would hide the change. Regenerating is an
+   explicit, reviewed commit (`python -m evals.gate write`).
+4. **Determinism is measured, not assumed.** Chunk-id tie-breaks made two identical runs
+   differ (Hit@1 0.50 vs 0.55). They were replaced by stable keys (ADR-0004, amendment 6).
+   Two runs with fresh ingestions now give identical per-question results, and the PR-tier
+   run is identical on Windows and in a Linux container.
+5. **Negative control.** A deliberately broken lexical arm (it returns no rows; the
+   fingerprint does not change) fails the PR gate: `REGRESSION hybrid hit@5: 0.750 -> 0.650`,
+   exit code 1.
+6. **Relevance** is defined in ADR-0013: same document, overlapping pages **and** a fuzzy
+   match of the gold evidence text. That replaces "document matches and pages overlap" above.
+7. **Deferred:** the `eval_runs` row and the LLM-judge metrics belong to Phase 6. The Phase 3
+   runner writes `report.json` and `summary.md` only.
+
 ## Alternatives considered
 
 | Alternative | Why not |
@@ -66,6 +107,8 @@ regressions without paid API calls in CI.
 | RAGAS as a dependency | Heavy dependency and its own LLM calls; the few metrics we need are small and auditable in-repo. |
 | Judge metrics in every PR | Paid, slow and non-deterministic; violates the "no paid API in CI" rule. |
 | No ablation | Cannot justify the cost of hybrid search and reranking. |
+| Production models in every PR | About 5+ minutes on a CPU runner plus a 2.8 GB model cache. The cross-encoder dominates. The PR tier with a small model guards the code paths; nightly guards model quality. |
+| One tolerance for every metric | Fails on harmless ungated movements (Hit@1 from a tie). Two named rules match what a PR should be blocked for. |
 
 ## Consequences
 

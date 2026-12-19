@@ -59,7 +59,9 @@ in an ADR and must be defensible.
 **Defaults**
 
 - Embedding model: `BAAI/bge-m3` (dim **1024**)
-- Reranker: `BAAI/bge-reranker-v2-m3`
+- Reranker: `Alibaba-NLP/gte-multilingual-reranker-base`, revision pinned, 20 candidates,
+  `max_length` 512 ([ADR-0012](docs/adr/0012-reranker-model-and-budget.md); was
+  `BAAI/bge-reranker-v2-m3`)
 - Postgres text-search config is **per collection**: `simple` | `turkish` | `english`
 - LLM: **Ollama** in development; **OpenAI or Anthropic** for eval/demo
 - The **judge model is always different from the generator model**
@@ -101,8 +103,10 @@ evals/
   datasets/qa_v1.jsonl
   metrics/
   judges/prompts/
-  baselines/retrieval_baseline.json
+  baselines/retrieval_baseline.json         # nightly tier (production models)
+  baselines/retrieval_baseline.minilm.json  # PR tier
   runner.py
+  gate.py                                   # baseline check / write (ADR-0008)
   reports/                     # gitignored
 migrations/                    # Alembic
 ui/                            # Streamlit
@@ -136,14 +140,16 @@ Full details: [docs/architecture.md](docs/architecture.md) and the ADRs.
 | [0001](docs/adr/0001-postgres-ingestion-queue.md) | Ingestion queue = Postgres `ingestion_jobs` + `FOR UPDATE SKIP LOCKED` worker, document + job in one transaction, lease + heartbeat, separate reclaim with poison pill, `locked_by` fencing, exponential backoff with jitter |
 | [0002](docs/adr/0002-atomic-chunk-swap.md) | Embeddings computed outside the transaction, then one short transaction (document locked first, job fenced, stale-sha guard) swaps chunks, sets READY, bumps `corpus_version` |
 | [0003](docs/adr/0003-structure-aware-chunking.md) | Structure-aware recursive chunking (~450 tokens, ~15% overlap) with contextual chunk headers |
-| [0004](docs/adr/0004-hybrid-retrieval-rrf-rerank.md) | Vector top-50 + lexical top-50 concurrently on two sessions, RRF k=60, top-30 rerank, top-5 |
+| [0004](docs/adr/0004-hybrid-retrieval-rrf-rerank.md) | Vector top-50 + lexical top-50 (any-match) concurrently on two sessions, RRF k=60, rerank, top-5; stable tie-breaks (document hash, chunk index, list order). Top-30 superseded by 0012 |
 | [0005](docs/adr/0005-hallucination-defense-and-guardrails.md) | Evidence gate, `answerable` flag, citation verification; input/output guardrails, delimited context |
 | [0006](docs/adr/0006-generational-semantic-cache.md) | L1 exact + L2 semantic cache with generational keys (collection, corpus_version, prompt_version) |
 | [0007](docs/adr/0007-provider-agnostic-ports.md) | Protocol ports with vendor-native structured output; no LiteLLM/LangChain |
-| [0008](docs/adr/0008-observability-and-evaluation.md) | structlog + `query_logs` stage timings/cost; ablation eval A/B/C with a deterministic retrieval gate in CI |
+| [0008](docs/adr/0008-observability-and-evaluation.md) | structlog + `query_logs` stage timings/cost; ablation eval A/B/C with a deterministic two-tier retrieval gate: PR = MiniLM A/B, nightly = production models A/B/C; fail on Hit@5 drop >= 0.04 or MRR drop > 0.025, or a changed setup fingerprint |
 | [0009](docs/adr/0009-readiness-checks-schema-version.md) | `/ready` also checks that `alembic_version` equals the code's Alembic head; mismatch or missing → 503. The worker runs the same check at startup and exits 1 on mismatch |
 | [0010](docs/adr/0010-upload-validation-and-streaming.md) | Uploads streamed through python-multipart: size enforced while reading (reverse proxy = 1st line, app = 2nd), magic bytes + extension + MIME must agree, NFC file names; same bytes → existing doc 200, same name → new version |
 | [0011](docs/adr/0011-turkish-case-folding.md) | Lexical text is case-folded in the app (`fold_case`, Turkish I/ı İ/i rules) into `search_text`; `tsv` is built from it and queries use the same fold. Measured: Postgres maps "IŞIK" → "işik" |
+| [0012](docs/adr/0012-reranker-model-and-budget.md) | Reranker = gte-multilingual-reranker-base (native code, pinned), 20 candidates, max_length 512, float32 on CPU; chosen from a 3-model × N × max_length matrix (selection bias noted, re-validated in Phase 6) |
+| [0013](docs/adr/0013-evaluation-dataset-and-relevance.md) | Frozen, committed corpus (4 PDFs, SHA-256); relevance = same document + overlapping physical pages + fuzzy evidence match; `gold_match` any/all, coverage nDCG, `expected_behavior` answer/abstain/abstain_or_qualified |
 
 ---
 
@@ -157,7 +163,7 @@ uv run mypy src                        # strict type check
 uv run lint-imports                    # architecture contracts
 uv run pytest -m "not integration"     # unit tests (no Docker)
 uv run pytest -m integration           # integration tests (testcontainers: Postgres, Redis)
-uv run python scripts/download_corpus.py   # public PDFs into data/corpus/ (not committed)
+uv run python scripts/download_corpus.py   # verify / refresh the frozen eval corpus (ADR-0013)
 uv run pytest -m corpus -s             # acceptance run on the real PDFs (skipped if absent)
 uv sync --extra ml                     # sentence-transformers + CPU torch for real bge-m3
 uv run python scripts/ingest_local.py --collection c --ts-config turkish FILE...  # timings
@@ -165,6 +171,14 @@ python -m documind.workers.ingestion_worker   # the ingestion worker (compose se
 docker compose up --build              # full stack: api, worker, postgres, redis, ui
 uv run alembic upgrade head            # apply DB migrations
 uv run alembic upgrade head --sql      # render the migration DDL for review (no DB needed)
+uv run mypy evals                      # the eval code is type-checked too (CI)
+uv run python -m evals.tools.validate_dataset   # dataset checks against the frozen PDFs
+uv run python -m evals.runner --stage retrieval --configs vector,hybrid,hybrid_rerank \
+    --database-url postgresql+asyncpg://documind:documind@localhost:5432/postgres   # nightly tier
+uv run python -m evals.runner --stage retrieval --embedding minilm --configs vector,hybrid \
+    --database-url ...                 # PR tier (no reranker)
+uv run python -m evals.gate check --report evals/reports/<ts>/report.json \
+    --baseline evals/baselines/retrieval_baseline.json   # or retrieval_baseline.minilm.json
 ```
 
 ### Local environment notes
@@ -191,7 +205,7 @@ uv run alembic upgrade head --sql      # render the migration DDL for review (no
 
 - [x] **Phase 1: Foundation** — uv project, settings/logging/errors, app factory + lifespan, health endpoint, Docker Compose (Postgres+pgvector, Redis), Alembic with the full schema, domain entities + ports, fake providers, CI (ruff, mypy, import-linter, unit tests).
 - [x] **Phase 2: Ingestion** — collections/documents API, file storage, parsers, structure-aware chunker, Postgres job queue worker (SKIP LOCKED, lease, backoff), embeddings, atomic chunk swap.
-- [ ] **Phase 3: Retrieval + eval dataset** — vector, lexical, RRF fusion, cross-encoder rerank, retrieval modes A/B/C, eval corpus + `qa_v1.jsonl`, Hit@k/MRR/nDCG, retrieval baseline and CI gate.
+- [x] **Phase 3: Retrieval + eval dataset** — vector, lexical, RRF fusion, cross-encoder rerank, retrieval modes A/B/C, eval corpus + `qa_v1.jsonl`, Hit@k/MRR/nDCG, retrieval baseline and CI gate.
 - [ ] **Phase 4: Generation + Guardrails** — prompt builder, LLM providers with native structured output, evidence gate, `answerable` flag, citation verifier, input/output guards, query endpoint.
 - [ ] **Phase 5: Cache + Observability** — L1 exact + L2 semantic cache with generational invalidation, rate limiting, request_id/structured logs, `query_logs` stage timings, token and cost accounting, P95/hit-rate SQL.
 - [ ] **Phase 6: Eval + UI + Polish** — LLM-judge metrics and abstention accuracy, eval runner reports, nightly workflow, Streamlit UI, README, demo script.

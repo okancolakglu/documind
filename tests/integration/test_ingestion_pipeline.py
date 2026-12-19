@@ -17,7 +17,7 @@ from documind.domain.entities import ChunkDraft, ParsedDocument
 from documind.domain.text import fold_case
 from documind.main import create_app
 from documind.providers.embeddings.fake import FakeEmbeddingProvider
-from documind.services.ingestion.chunker import chunk_document
+from documind.services.ingestion.chunker import ChunkingRules, chunk_document
 from documind.workers.ingestion_worker import main as worker_main
 from tests.conftest import make_settings
 from tests.integration.conftest import EMBEDDING_DIM, REPO_ROOT, alembic_config
@@ -81,6 +81,18 @@ async def test_upload_worker_ready_end_to_end_through_the_api(
     assert created.status_code == 201, created.text
     collection_id = created.json()["id"]
     assert (await api.post("/v1/collections", json={"name": "mevzuat"})).status_code == 409
+    assert created.json()["structural_markers"] == [
+        r"^madde\s+\d+",
+        r"^(ek|geçici)\s+madde\s+\d+",
+        r"^article\s+\d+",
+    ]
+    rejected = await api.post(
+        "/v1/collections", json={"name": "x", "structural_markers": [r"^Madde\s+\d+"]}
+    )
+    assert rejected.status_code == 422
+    assert "lower case" in rejected.json()["error"]["message"]
+    disabled = await api.post("/v1/collections", json={"name": "y", "structural_markers": []})
+    assert disabled.json()["structural_markers"] == []
 
     accepted = await upload(api, collection_id, "rehber.pdf", pdf_document(), "application/pdf")
     assert accepted.status_code == 202, accepted.text
@@ -243,9 +255,13 @@ async def test_failure_inside_the_swap_rolls_everything_back(env: Env) -> None:
     before = await env.rows("SELECT id, content FROM chunks ORDER BY chunk_index")
     await env.upload(collection.id, "kural.md", markdown("Kural", "Yeni sürüm metni."))
 
-    def broken_chunker(document: ParsedDocument) -> list[ChunkDraft]:
+    def broken_chunker(document: ParsedDocument, rules: ChunkingRules) -> list[ChunkDraft]:
         drafts = chunk_document(
-            document, count_tokens=lambda t: len(t.split()), target_tokens=60, overlap_ratio=0.15
+            document,
+            count_tokens=lambda t: len(t.split()),
+            target_tokens=60,
+            overlap_ratio=0.15,
+            rules=rules,
         )
         # page_start = 0 violates ck_chunks_page_range, after the old chunks were deleted.
         return [*drafts, replace(drafts[0], index=len(drafts), page_start=0)]

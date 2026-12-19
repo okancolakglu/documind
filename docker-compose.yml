@@ -3,6 +3,11 @@
 # documind-rag_<name>.
 name: documind-rag
 
+x-app-env: &app-env
+  DATABASE_URL: postgresql+asyncpg://documind:documind@postgres:5432/documind
+  REDIS_URL: redis://redis:6379/0
+  EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fake}
+
 x-app: &app
   build:
     context: .
@@ -15,10 +20,7 @@ x-app: &app
   env_file:
     - path: .env
       required: false
-  environment:
-    DATABASE_URL: postgresql+asyncpg://documind:documind@postgres:5432/documind
-    REDIS_URL: redis://redis:6379/0
-    EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fake}
+  environment: *app-env
 
 services:
   postgres:
@@ -78,6 +80,17 @@ services:
     <<: *app
     command: ["python", "-m", "documind.workers.ingestion_worker"]
     restart: unless-stopped
+    environment:
+      <<: *app-env
+      # Measured with scripts/measure_worker_memory.py on the 4-PDF eval corpus (bge-m3, CPU):
+      # batch 8 / 16 / 32 -> cgroup memory.peak 3097 / 3332 / 3286 MiB, 126 / 131 / 146 s.
+      # Larger batches are not faster on CPU: each batch pads to its longest chunk.
+      EMBEDDING_BATCH_SIZE: ${WORKER_EMBEDDING_BATCH_SIZE:-8}
+    # About 1.3x the measured peak (3.0 GiB). The model weights are memory-mapped page cache, so
+    # a tighter limit does not OOM: at 2g and 1.5g the corpus took 346 s instead of 121 s while
+    # the kernel re-read the weights. 3g already sat at its ceiling. With the default fake
+    # embeddings the worker uses a fraction of this.
+    mem_limit: ${WORKER_MEM_LIMIT:-4g}
     # SIGTERM lets the current job finish; a job longer than this is reclaimed by lease.
     stop_grace_period: 60s
     healthcheck:

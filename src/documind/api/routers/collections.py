@@ -40,7 +40,9 @@ _UPLOAD_OPENAPI: dict[str, Any] = {
 
 @router.post("", status_code=status.HTTP_201_CREATED)
 async def create_collection(body: CollectionCreate, service: CollectionServiceDep) -> CollectionOut:
-    collection = await service.create(name=body.name, ts_config=body.ts_config)
+    collection = await service.create(
+        name=body.name, ts_config=body.ts_config, structural_markers=body.structural_markers
+    )
     return CollectionOut.model_validate(collection)
 
 

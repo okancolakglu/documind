@@ -71,6 +71,10 @@ class Collection(Base):
     name: Mapped[str] = mapped_column(Text, unique=True)
     ts_config: Mapped[str] = mapped_column(REGCONFIG, server_default=text("'simple'"))
     corpus_version: Mapped[int] = mapped_column(BigInteger, server_default=text("0"))
+    # Lower-case regexes matched against folded paragraph starts (migration 0003, ADR-0003).
+    structural_markers: Mapped[list[str]] = mapped_column(
+        ARRAY(Text), server_default=text("'{}'::text[]")
+    )
     created_at: Mapped[datetime] = _created_at()
 
 

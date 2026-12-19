@@ -34,7 +34,11 @@ def build_pdf(
     running_header: str | None = None,
     page_numbers: bool = False,
     toc: list[list[object]] | None = None,
+    page_label: str | None = None,
+    page_label_y: float = 0.895,
 ) -> bytes:
+    """``page_label`` (e.g. "Page {n}") is printed at ``page_label_y`` of the page height. The
+    default sits where NIST AI 100-1 prints it, well above the outer 7 % margin."""
     document = pymupdf.open()  # type: ignore[no-untyped-call]
     for number, items in enumerate(pages, start=1):
         page = document.new_page(width=PAGE_WIDTH, height=PAGE_HEIGHT)
@@ -45,6 +49,13 @@ def build_pdf(
         if page_numbers:
             page.insert_text(
                 (PAGE_WIDTH / 2, PAGE_HEIGHT - 25), str(number), fontname=REGULAR, fontsize=9
+            )
+        if page_label:
+            page.insert_text(
+                (PAGE_WIDTH / 2, PAGE_HEIGHT * page_label_y),
+                page_label.format(n=number),
+                fontname=REGULAR,
+                fontsize=9,
             )
         y = MARGIN
         for item in items:

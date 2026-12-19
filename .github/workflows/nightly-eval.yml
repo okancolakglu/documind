@@ -1,0 +1,66 @@
+name: Nightly eval
+
+# Tier 2 of the retrieval gate (ADR-0008): the production models (bge-m3 + gte reranker,
+# 20 candidates, max_length 512) on the full A/B/C ablation, against
+# evals/baselines/retrieval_baseline.json. Too slow for every PR (CPU cross-encoder), so it runs
+# nightly and on demand. No paid API is called: retrieval only (CLAUDE.md rule 3).
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: nightly-eval
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  UV_FROZEN: "1"
+  HF_HOME: ${{ github.workspace }}/.hf
+  TOKENIZERS_PARALLELISM: "false"
+
+jobs:
+  retrieval:
+    name: Retrieval eval (bge-m3 + gte-multilingual-reranker-base)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: documind
+          POSTGRES_PASSWORD: documind
+          POSTGRES_DB: documind
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U documind -d documind"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          python-version: "3.12"
+      - run: uv sync --locked --extra ml
+      - uses: actions/cache@v4
+        with:
+          path: .hf
+          # Pinned revisions: EMBEDDINGS["bge-m3"] and RERANKERS[DEFAULT_RERANKER] in evals/runner.py.
+          key: hf-bge-m3-5617a9f-gte-9ba3cad
+      - name: Evaluate (A/B/C)
+        run: >-
+          uv run python -m evals.runner --stage retrieval --embedding bge-m3
+          --configs vector,hybrid,hybrid_rerank --out evals/reports/nightly
+          --database-url postgresql+asyncpg://documind:documind@localhost:5432/postgres
+      - name: Gate
+        run: >-
+          uv run python -m evals.gate check --report evals/reports/nightly/report.json
+          --baseline evals/baselines/retrieval_baseline.json
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nightly-eval-report
+          path: evals/reports/nightly/
+          if-no-files-found: ignore

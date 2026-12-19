@@ -20,6 +20,9 @@ from documind.services.collections import CollectionService
 from documind.services.documents import DocumentService
 from documind.services.ingestion.upload import UploadService
 from documind.services.readiness import ReadinessService, default_checks
+from documind.services.retrieval.backend import PostgresSearchBackend
+from documind.services.retrieval.hybrid import HybridRetriever, RetrievalSettings
+from documind.services.retrieval.search import SearchService
 
 
 def get_settings(request: Request) -> Settings:
@@ -81,3 +84,27 @@ def get_upload_service(container: ContainerDep, settings: SettingsDep) -> Upload
 CollectionServiceDep = Annotated[CollectionService, Depends(get_collection_service)]
 DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
 UploadServiceDep = Annotated[UploadService, Depends(get_upload_service)]
+
+
+def get_retriever(container: ContainerDep, settings: SettingsDep) -> HybridRetriever:
+    # Cheap per-request wiring: the models inside the providers were loaded once in lifespan.
+    return HybridRetriever(
+        PostgresSearchBackend(
+            container.session_factory,
+            ef_search=settings.hnsw_ef_search,
+            lexical_match_all=settings.lexical_match == "all",
+        ),
+        container.providers.embeddings,
+        container.providers.reranker,
+        RetrievalSettings.from_settings(settings),
+    )
+
+
+RetrieverDep = Annotated[HybridRetriever, Depends(get_retriever)]
+
+
+def get_search_service(container: ContainerDep, retriever: RetrieverDep) -> SearchService:
+    return SearchService(retriever, container.session_factory)
+
+
+SearchServiceDep = Annotated[SearchService, Depends(get_search_service)]

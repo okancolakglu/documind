@@ -29,3 +29,7 @@ evals/reports/
 .vscode/
 .DS_Store
 Thumbs.db
+evals/.cache/
+
+# Hugging Face model cache used by the CI eval jobs (HF_HOME)
+.hf/

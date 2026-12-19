@@ -25,13 +25,14 @@ from documind.domain.entities import ChunkDraft, ClaimedJob, DocumentType, Parse
 from documind.domain.ports import EmbeddingProvider, FileStorage, TokenCounter
 from documind.domain.text import fold_case, fold_language_for
 from documind.repositories import chunk_repo, collection_repo, document_repo, job_repo
-from documind.services.ingestion.chunker import chunk_document
+from documind.services.ingestion.chunker import ChunkingRules, chunk_document
+from documind.services.ingestion.markers import compile_markers
 from documind.services.ingestion.parsers import parse
 
 logger = get_logger(__name__)
 
 type Parser = Callable[[bytes, DocumentType], ParsedDocument]
-type Chunker = Callable[[ParsedDocument], list[ChunkDraft]]
+type Chunker = Callable[[ParsedDocument, ChunkingRules], list[ChunkDraft]]
 
 _TYPE_BY_MIME = {t.mime_type: t for t in DocumentType}
 
@@ -62,11 +63,12 @@ class IngestionPipeline:
         self._embeddings = embeddings
         self._parser = parser
         self._chunker: Chunker = chunker or (
-            lambda doc: chunk_document(
+            lambda doc, rules: chunk_document(
                 doc,
                 count_tokens=tokenizer.count,
                 target_tokens=target_tokens,
                 overlap_ratio=overlap_ratio,
+                rules=rules,
             )
         )
 
@@ -75,16 +77,21 @@ class IngestionPipeline:
             document = await document_repo.get(session, job.document_id)
             if document is None:
                 return PipelineResult("document_deleted")
-            ts_config = await collection_repo.ts_config_of(session, document.collection_id)
+            settings = await collection_repo.chunking_settings(session, document.collection_id)
         processed_sha = document.content_sha256
         document_type = _TYPE_BY_MIME.get(document.mime_type)
-        if document_type is None or ts_config is None:
+        if document_type is None or settings is None:
             msg = f"cannot process document with MIME type {document.mime_type!r}"
             raise PermanentIngestionError(msg)
+        ts_config, marker_patterns = settings
+        rules = ChunkingRules(
+            structural_markers=compile_markers(marker_patterns),
+            fold_language=fold_language_for(ts_config),
+        )
 
         data = await self._storage.get(document.storage_uri)
         parsed = await anyio.to_thread.run_sync(self._parser, data, document_type)
-        drafts = await anyio.to_thread.run_sync(self._chunker, parsed)
+        drafts = await anyio.to_thread.run_sync(self._chunker, parsed, rules)
         if not drafts:
             msg = "document contains no extractable text (scanned PDFs need OCR, out of scope)"
             raise PermanentIngestionError(msg)

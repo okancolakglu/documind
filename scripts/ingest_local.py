@@ -34,7 +34,7 @@ from documind.domain.ports import EmbeddingProvider
 from documind.models import Collection
 from documind.providers.factory import build_providers
 from documind.services.collections import CollectionService
-from documind.services.ingestion.chunker import chunk_document
+from documind.services.ingestion.chunker import ChunkingRules, chunk_document
 from documind.services.ingestion.parsers import parse
 from documind.services.ingestion.pipeline import IngestionPipeline
 from documind.services.ingestion.upload import StagedUpload, UploadService
@@ -131,7 +131,9 @@ async def run(args: argparse.Namespace) -> int:
                 finally:
                     t.add("parse", time.perf_counter() - t0)
 
-            def timed_chunk(doc: ParsedDocument, t: Timings = timings) -> list[ChunkDraft]:
+            def timed_chunk(
+                doc: ParsedDocument, rules: ChunkingRules, t: Timings = timings
+            ) -> list[ChunkDraft]:
                 t0 = time.perf_counter()
                 try:
                     return chunk_document(
@@ -139,6 +141,7 @@ async def run(args: argparse.Namespace) -> int:
                         count_tokens=providers.tokenizer.count,
                         target_tokens=settings.chunk_target_tokens,
                         overlap_ratio=settings.chunk_overlap_ratio,
+                        rules=rules,
                     )
                 finally:
                     t.add("chunk", time.perf_counter() - t0)

@@ -45,6 +45,7 @@ dev = [
     "import-linter>=2.1",
     "testcontainers[postgres,redis]>=4.8",
     "pymupdf-fonts>=1.0.5",
+    "rapidfuzz>=3.9",
 ]
 
 [build-system]

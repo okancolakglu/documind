@@ -76,6 +76,8 @@ def build_embedding_provider(settings: Settings) -> EmbeddingProvider:
                 dim=settings.embedding_dim,
                 batch_size=settings.embedding_batch_size,
                 device=settings.embedding_device,
+                max_seq_length=settings.embedding_max_seq_length,
+                revision=settings.embedding_revision,
             )
         case EmbeddingProviderName.OPENAI:
             key = settings.openai_api_key
@@ -103,7 +105,17 @@ def build_reranker(settings: Settings) -> Reranker:
         case RerankerProviderName.FAKE:
             return FakeReranker()
         case RerankerProviderName.CROSS_ENCODER:
-            _not_yet("reranker 'cross_encoder'", "Phase 3 (Retrieval)")
+            from documind.providers.reranker.cross_encoder import CrossEncoderReranker
+
+            return CrossEncoderReranker(
+                settings.reranker_model,
+                max_length=settings.reranker_max_length,
+                batch_size=settings.reranker_batch_size,
+                device=settings.reranker_device,
+                concurrency=settings.rerank_concurrency,
+                revision=settings.reranker_revision,
+                trust_remote_code=settings.reranker_trust_remote_code,
+            )
 
 
 def build_file_storage(settings: Settings) -> FileStorage:

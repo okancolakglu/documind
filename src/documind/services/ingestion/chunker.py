@@ -3,7 +3,10 @@
 Algorithm:
 
 1. Walk the blocks and keep a heading stack. Every body block belongs to the section named by
-   the current stack, so ``section_path`` is "H1 > H2 > H3".
+   the current stack, so ``section_path`` is "H1 > H2 > H3". A paragraph that starts with a
+   structural marker ("Madde 7", see ``markers.py``) opens a sub-section: the marker becomes the
+   last level ("H1 > H2 > H3 > Madde 7") and stays there for the following paragraphs, and so
+   for every chunk of a long article, until the next marker or heading.
 2. Inside a section, paragraphs are packed greedily up to ``target_tokens``. A paragraph that
    does not fit is split into sentences, and a sentence longer than the target is hard-split on
    word boundaries.
@@ -23,6 +26,8 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from documind.domain.entities import ChunkDraft, ParsedDocument
+from documind.domain.text import FoldLanguage
+from documind.services.ingestion.markers import marker_label
 
 PATH_SEPARATOR = " > "
 # Break after . ! ? … when followed by whitespace and an upper-case letter, a digit or an
@@ -31,6 +36,14 @@ _SENTENCE_BREAK = re.compile(r"(?<=[.!?…])\s+(?=[\"“'(\[]?[A-ZÇĞİÖŞÜ0-
 _ABBREVIATIONS = ("vb.", "vs.", "md.", "No.", "Dr.", "Prof.", "bkz.", "e.g.", "i.e.", "etc.")
 # Start a new chunk at a paragraph boundary once the current chunk is at least this full.
 _MIN_FILL_TO_BREAK = 0.5
+
+
+@dataclass(frozen=True, slots=True)
+class ChunkingRules:
+    """Per-collection chunking settings (ADR-0003)."""
+
+    structural_markers: tuple[re.Pattern[str], ...] = ()
+    fold_language: FoldLanguage = "neutral"
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,26 +87,44 @@ def _hard_split(text: str, count_tokens: Callable[[str], int], limit: int) -> li
     return pieces
 
 
-def _sections(document: ParsedDocument) -> list[tuple[str | None, list[tuple[str, int, int]]]]:
+def _sections(
+    document: ParsedDocument, rules: ChunkingRules
+) -> list[tuple[str | None, list[tuple[str, int, int]]]]:
     """Group body paragraphs by heading path: [(section_path, [(text, page, last_page)])]."""
     stack: list[tuple[int, str]] = []
     sections: list[tuple[str | None, list[tuple[str, int, int]]]] = []
-    current_path: str | None = None
+    heading_path: str | None = None
+    marker: str | None = None
     current: list[tuple[str, int, int]] = []
+
+    def path() -> str | None:
+        if marker is None:
+            return heading_path
+        return f"{heading_path}{PATH_SEPARATOR}{marker}" if heading_path else marker
+
+    def flush() -> None:
+        nonlocal current
+        if current:
+            sections.append((path(), current))
+            current = []
+
     for block in document.blocks:
         if block.heading_level is not None:
-            if current:
-                sections.append((current_path, current))
-                current = []
+            flush()
             stack = [(lvl, title) for lvl, title in stack if lvl < block.heading_level]
             stack.append((block.heading_level, block.text.strip()))
-            current_path = PATH_SEPARATOR.join(title for _, title in stack) or None
+            heading_path = PATH_SEPARATOR.join(title for _, title in stack) or None
+            marker = None
             continue
         text = block.text.strip()
-        if text:
-            current.append((text, block.page, block.last_page))
-    if current:
-        sections.append((current_path, current))
+        if not text:
+            continue
+        label = marker_label(text, rules.structural_markers, rules.fold_language)
+        if label is not None and label != marker:
+            flush()
+            marker = label
+        current.append((text, block.page, block.last_page))
+    flush()
     return sections
 
 
@@ -178,13 +209,14 @@ def chunk_document(
     count_tokens: Callable[[str], int],
     target_tokens: int,
     overlap_ratio: float,
+    rules: ChunkingRules | None = None,
 ) -> list[ChunkDraft]:
     if target_tokens < 1:
         msg = "target_tokens must be positive"
         raise ValueError(msg)
     overlap_budget = int(target_tokens * overlap_ratio)
     drafts: list[ChunkDraft] = []
-    for section_path, paragraphs in _sections(document):
+    for section_path, paragraphs in _sections(document, rules or ChunkingRules()):
         units = _units(paragraphs, count_tokens, target_tokens)
         for chunk_units in _pack_section(
             units, target_tokens=target_tokens, overlap_budget=overlap_budget

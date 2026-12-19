@@ -138,6 +138,26 @@ class ChunkDraft:
 
 
 @dataclass(frozen=True, slots=True)
+class ChunkHit:
+    """One chunk returned by a search, with that search's own score (cosine similarity for
+    vector search, ``ts_rank_cd`` for lexical search)."""
+
+    chunk_id: uuid.UUID
+    document_id: uuid.UUID
+    chunk_index: int
+    content: str
+    section_path: str | None
+    page_start: int
+    page_end: int
+    score: float
+
+    @property
+    def passage(self) -> str:
+        """Text given to the reranker: the same contextual header as the embedding."""
+        return f"{self.section_path}\n\n{self.content}" if self.section_path else self.content
+
+
+@dataclass(frozen=True, slots=True)
 class ClaimedJob:
     """An ingestion job owned by one worker (``locked_by``) under a lease (ADR-0001)."""
 

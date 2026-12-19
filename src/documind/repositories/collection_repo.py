@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import select, text, tuple_, update
@@ -11,8 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from documind.models import Collection
 
 
-async def create(session: AsyncSession, *, name: str, ts_config: str) -> Collection:
-    collection = Collection(name=name, ts_config=ts_config)
+async def create(
+    session: AsyncSession, *, name: str, ts_config: str, structural_markers: Sequence[str]
+) -> Collection:
+    collection = Collection(
+        name=name, ts_config=ts_config, structural_markers=list(structural_markers)
+    )
     session.add(collection)
     await session.flush()
     await session.refresh(collection)
@@ -49,3 +54,16 @@ async def ts_config_of(session: AsyncSession, collection_id: uuid.UUID) -> str |
         text("SELECT ts_config::text FROM collections WHERE id = :id"), {"id": collection_id}
     )
     return None if value is None else str(value)
+
+
+async def chunking_settings(
+    session: AsyncSession, collection_id: uuid.UUID
+) -> tuple[str, tuple[str, ...]] | None:
+    """(ts_config, structural_markers) of a collection, or None if it does not exist."""
+    row = (
+        await session.execute(
+            text("SELECT ts_config::text, structural_markers FROM collections WHERE id = :id"),
+            {"id": collection_id},
+        )
+    ).one_or_none()
+    return None if row is None else (str(row[0]), tuple(row[1] or ()))

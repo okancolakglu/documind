@@ -5,7 +5,7 @@ from __future__ import annotations
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -90,6 +90,11 @@ class Settings(BaseSettings):
     embedding_dim: int = Field(default=1024, ge=1)
     embedding_batch_size: int = Field(default=32, ge=1)
     embedding_device: str = "cpu"
+    # Pin a model commit for reproducible evals; None = whatever is cached / latest.
+    embedding_revision: str | None = None
+    # Hard cap on tokens per input. bge-m3 accepts 8192; chunks stay far below 1024, and the cap
+    # keeps one oversized input from multiplying activation memory (ADR-0007).
+    embedding_max_seq_length: int = Field(default=1024, ge=16)
     openai_base_url: str = "https://api.openai.com/v1"
     http_timeout_seconds: float = Field(default=60.0, gt=0)
     # Chunk sizing tokenizer: "tiktoken:<encoding>" or "whitespace". It only approximates the
@@ -99,7 +104,14 @@ class Settings(BaseSettings):
     )
 
     reranker_provider: RerankerProviderName = RerankerProviderName.FAKE
-    reranker_model: str = "BAAI/bge-reranker-v2-m3"
+    # ADR-0012: chosen on the qa_v1 matrix; loads with native transformers code (no remote code).
+    reranker_model: str = "Alibaba-NLP/gte-multilingual-reranker-base"
+    reranker_revision: str | None = "9ba3cad4568fc0c9299265c963d1eb11df23840d"
+    # Remote model code runs arbitrary Python on load; off unless a reviewed revision is pinned.
+    reranker_trust_remote_code: bool = False
+    reranker_max_length: int = Field(default=512, ge=32)  # query + passage tokens
+    reranker_batch_size: int = Field(default=16, ge=1)
+    reranker_device: str = "cpu"
 
     storage_backend: StorageBackend = StorageBackend.LOCAL
     storage_root: Path = Path("data/storage")
@@ -110,9 +122,13 @@ class Settings(BaseSettings):
     vector_top_k: int = Field(default=50, ge=1)
     lexical_top_k: int = Field(default=50, ge=1)
     rrf_k: int = Field(default=60, ge=1)
-    fusion_top_k: int = Field(default=30, ge=1)
+    fusion_top_k: int = Field(default=20, ge=1)  # reranker candidates (ADR-0012)
     rerank_top_k: int = Field(default=5, ge=1)
     rerank_concurrency: int = Field(default=2, ge=1)
+    # HNSW candidate list size for filtered vector search; must be >= vector_top_k.
+    hnsw_ef_search: int = Field(default=100, ge=1, le=1000)
+    # "any": OR the query terms (recall stage for RRF); "all": websearch_to_tsquery's AND.
+    lexical_match: Literal["any", "all"] = "any"
 
     # --- Guardrails (ADR-0005) ---------------------------------------------
     # Compared against sigmoid(rerank logit), i.e. a value in [0, 1].
@@ -153,6 +169,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _check_consistency(self) -> Self:
+        if self.hnsw_ef_search < self.vector_top_k:
+            msg = (
+                f"hnsw_ef_search ({self.hnsw_ef_search}) must be >= vector_top_k "
+                f"({self.vector_top_k}): HNSW returns at most ef_search rows per scan"
+            )
+            raise ValueError(msg)
         if self.rerank_top_k > self.fusion_top_k:
             msg = (
                 f"rerank_top_k ({self.rerank_top_k}) must be <= fusion_top_k "

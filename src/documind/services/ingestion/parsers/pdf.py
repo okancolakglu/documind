@@ -38,11 +38,26 @@ _BOLD_FONT = re.compile(r"bold|black|heavy|semibold|demi", re.IGNORECASE)
 _LARGER_FACTOR = 1.15
 _MAX_HEADING_CHARS = 120
 _MAX_LEVEL = 6
-_MARGIN_RATIO = 0.07
+_MARGIN_RATIO = 0.07  # bare page numbers are only trusted this close to the edge
+# Running headers/footers are found by repetition. They are searched for in a wider band,
+# because some layouts put the footer well above the edge (NIST AI 100-1: "Page 12" at 0.89).
+_REPEAT_BAND = 0.15
+_TOC_MIN_MATCH_SHARE = 0.5  # below this the bookmarks do not describe the text: use styles
+# Only titles of 2+ words and 12+ letters are searched for beyond their bookmark page.
+_TOC_FORWARD_MIN_WORDS = 2
+_TOC_FORWARD_MIN_KEY = 12
 _BOLD_RULE_MAX_SHARE = 0.35  # if most text is bold, boldness says nothing about headings
+_SAME_ROW_TOLERANCE = 1.5  # points: line fragments this close vertically share one row
+_SUPERSCRIPT_FLAG = 1
+# "Madde 14 - ...", "Geçici Madde 3 – ...", "Article 5 - ...": one or two words, a number, a dash.
+_NUMBERED_CLAUSE = re.compile(r"^(?:[^\W\d_]+\s+){1,2}\d+\s*[-–—]\s")
 _PAGE_NUMBER = re.compile(
     r"^\s*(?:(?:page|sayfa)\s*)?(?:\d+|[ivxlcdm]+)(?:\s*(?:/|of|-)\s*\d+)?\s*$", re.IGNORECASE
 )
+# "Page 12", "Page ii", "Sayfa 3": a label word makes a page number safe to drop in the wide band.
+_PAGE_LABEL = re.compile(r"^\s*(?:page|sayfa)\s+(?:\d+|[ivxlcdm]+)\s*$", re.IGNORECASE)
+# Leading section numbers: "1.", "1.1", "3.1.2", "A.1". Bookmarks usually omit them.
+_ENUMERATION = re.compile(r"^\s*(?:[A-Z]\.)?\d+(?:\.\d+)*\.?\s+")
 _SENTENCE_END = (".", "!", "?", ":", ";", ")", '"', "”", "»")
 _HEADING_BAD_END = (".", ",", ";", ":")
 _LETTER = re.compile(r"[^\W\d_]", re.UNICODE)
@@ -53,6 +68,7 @@ class _Line:
     text: str
     size: float
     bold: bool
+    y0: float = 0.0  # top of the line's bbox, points
 
 
 @dataclass
@@ -95,14 +111,18 @@ def parse_pdf(data: bytes) -> ParsedDocument:
         toc = document.get_toc(simple=True)
 
     blocks = _drop_running_headers_and_page_numbers(blocks, page_count)
-    if len(toc) >= 2:
-        _apply_toc(blocks, toc)
-    else:
+    blocks = _split_numbered_clauses(blocks)
+    # Bookmarks define the headings only if most of them can be found in the text.
+    use_toc = len(toc) >= 2 and _apply_toc(blocks, toc) >= len(toc) * _TOC_MIN_MATCH_SHARE
+    if not use_toc:
+        for block in blocks:  # a failed bookmark match leaves nothing behind
+            block.heading_level = None
         body_size = size_weights.most_common(1)[0][0] if size_weights else 0.0
         bold_share = bold_chars / total_chars if total_chars else 0.0
         blocks = _apply_style_headings(
             blocks, body_size, use_bold=bold_share <= _BOLD_RULE_MAX_SHARE
         )
+        blocks = _demote_empty_headings(blocks)
     blocks = _merge_page_continuations(blocks)
 
     text_blocks = tuple(
@@ -127,10 +147,11 @@ def _extract(document: Any) -> tuple[list[_Block], Counter[float], int, int]:
                 continue
             lines: list[_Line] = []
             for raw_line in raw.get("lines", []):
-                spans = [s for s in raw_line.get("spans", []) if s.get("text", "").strip()]
+                raw_spans = [s for s in raw_line.get("spans", []) if not _is_footnote_ref(s)]
+                spans = [s for s in raw_spans if s.get("text", "").strip()]
                 if not spans:
                     continue
-                text = normalize("".join(s["text"] for s in raw_line["spans"])).strip()
+                text = normalize("".join(s["text"] for s in raw_spans)).strip()
                 if not text:
                     continue
                 weights: Counter[float] = Counter()
@@ -147,13 +168,49 @@ def _extract(document: Any) -> tuple[list[_Block], Counter[float], int, int]:
                     if is_bold:
                         bold_chars += chars
                     line_bold = line_bold and is_bold
-                lines.append(_Line(text=text, size=weights.most_common(1)[0][0], bold=line_bold))
+                line = _Line(
+                    text=text,
+                    size=weights.most_common(1)[0][0],
+                    bold=line_bold,
+                    y0=float(raw_line["bbox"][1]),
+                )
+                if lines and abs(lines[-1].y0 - line.y0) <= _SAME_ROW_TOLERANCE:
+                    # PyMuPDF splits a visual row at large gaps (tab-aligned columns), e.g.
+                    # "Kanun Numarası" | ": 4857". Re-join it so the row reads as one line.
+                    previous = lines[-1]
+                    previous.text = f"{previous.text} {line.text}"
+                    previous.bold = previous.bold and line.bold
+                    previous.size = max(previous.size, line.size)
+                    continue
+                lines.append(line)
             if lines:
                 _x0, y0, _x1, y1 = raw["bbox"]
                 blocks.append(
                     _Block(page=page.number + 1, lines=lines, top=y0 / height, bottom=y1 / height)
                 )
     return blocks, size_weights, bold_chars, total_chars
+
+
+def _is_footnote_ref(span: dict[str, Any]) -> bool:
+    """A superscript number such as the "5" in "uzaktan çalışma⁵": a footnote reference, not
+    text. Left in, it glues onto the heading and (being non-bold) hides it from the bold rule."""
+    return bool(span.get("flags", 0) & _SUPERSCRIPT_FLAG) and span.get("text", "").strip().isdigit()
+
+
+def _split_numbered_clauses(blocks: list[_Block]) -> list[_Block]:
+    """A line that opens a numbered clause ("Madde 14 -", "Geçici Madde 3 -") always starts a
+    new paragraph, even when the PDF put it in the middle of a text block. The chunker relies
+    on clause labels at paragraph starts (structural markers)."""
+    out: list[_Block] = []
+    for block in blocks:
+        current: list[_Line] = []
+        for line in block.lines:
+            if current and _NUMBERED_CLAUSE.match(line.text):
+                out.append(_Block(block.page, current, block.top, block.bottom))
+                current = []
+            current.append(line)
+        out.append(_Block(block.page, current, block.top, block.bottom))
+    return out
 
 
 def _join_lines(lines: list[str]) -> str:
@@ -171,10 +228,25 @@ def _join_lines(lines: list[str]) -> str:
 # --------------------------------------------------------------------------- cleaning
 
 
-def _margin_key(block: _Block) -> str | None:
-    if block.top > _MARGIN_RATIO and block.bottom < 1 - _MARGIN_RATIO:
+def _in_band(block: _Block, ratio: float) -> bool:
+    return block.top <= ratio or block.bottom >= 1 - ratio
+
+
+def _margin_key(block: _Block, ratio: float = _REPEAT_BAND) -> str | None:
+    if not _in_band(block, ratio):
         return None
     return fold_case(re.sub(r"\d+", "#", block.text))
+
+
+def _is_margin_noise(block: _Block, repeated: set[str]) -> bool:
+    """Repetition across pages is the strong signal and works in the wide band. A lone page
+    number needs the narrow band, unless it carries a label word ("Page 12")."""
+    key = _margin_key(block)
+    if key is None:
+        return False
+    if key in repeated or _PAGE_LABEL.match(block.text):
+        return True
+    return _in_band(block, _MARGIN_RATIO) and bool(_PAGE_NUMBER.match(block.text))
 
 
 def _drop_running_headers_and_page_numbers(blocks: list[_Block], page_count: int) -> list[_Block]:
@@ -187,14 +259,7 @@ def _drop_running_headers_and_page_numbers(blocks: list[_Block], page_count: int
     repeated = {
         k for k, pages in pages_by_key.items() if page_count >= 3 and len(pages) >= threshold
     }
-
-    kept: list[_Block] = []
-    for block in blocks:
-        key = _margin_key(block)
-        if key is not None and (key in repeated or _PAGE_NUMBER.match(block.text)):
-            continue
-        kept.append(block)
-    return kept
+    return [block for block in blocks if not _is_margin_noise(block, repeated)]
 
 
 # --------------------------------------------------------------------------- headings
@@ -204,25 +269,58 @@ def _match_key(text: str) -> str:
     return "".join(ch for ch in fold_case(text) if ch.isalnum())
 
 
-def _apply_toc(blocks: list[_Block], toc: list[list[Any]]) -> None:
-    pending: dict[int, list[tuple[int, str]]] = {}
-    for level, title, page in toc:
-        if isinstance(page, int) and page >= 1:
-            pending.setdefault(page, []).append((int(level), _match_key(str(title))))
-    for block in blocks:
-        candidates = pending.get(block.page)
-        if not candidates:
-            continue
-        key = _match_key(block.text)
-        for i, (level, title_key) in enumerate(candidates):
-            if key and key == title_key:
+def _heading_key(text: str) -> str:
+    """Comparison key for headings and bookmark titles: without "1.1 " style enumeration,
+    which some documents put in the bookmark (NIST CSWP 29) and others only in the text
+    (NIST AI 100-1)."""
+    return _match_key(_ENUMERATION.sub("", text, count=1))
+
+
+def _apply_toc(blocks: list[_Block], toc: list[list[Any]]) -> int:
+    """Mark the blocks the bookmarks point at as headings; return how many entries matched.
+
+    Bookmarks are matched by text, not trusted blindly:
+
+    1. on the bookmarked page or the next one (authoring tools are often off by one);
+    2. then, for titles of at least two words, anywhere after the bookmarked page (some
+       bookmarks point at the wrong page; NIST AI 100-1 sends appendices A-C to page 38 and
+       the Executive Summary to page 1). One-word titles such as "Map" would match ordinary
+       text, so they are never searched for beyond step 1.
+
+    Leading enumeration ("1.1 ") is ignored on both sides.
+    Each entry marks at most one block, and each block takes at most one entry.
+    """
+    entries = [
+        (int(level), _heading_key(str(title)), page, len(str(title).split()))
+        for level, title, page in toc
+        if isinstance(page, int) and page >= 1 and _heading_key(str(title))
+    ]
+    keys = [_heading_key(b.text) for b in blocks]
+    taken: set[int] = set()
+
+    def mark(entry: tuple[int, str, int, int], first_page: int, last_page: int) -> bool:
+        level, title_key, _, _ = entry
+        for i, block in enumerate(blocks):
+            if i not in taken and first_page <= block.page <= last_page and keys[i] == title_key:
                 block.heading_level = min(level, _MAX_LEVEL)
-                del candidates[i]  # each TOC entry marks one block
-                break
+                taken.add(i)
+                return True
+        return False
+
+    last = max((b.page for b in blocks), default=0)
+    unmatched = [e for e in entries if not mark(e, e[2], e[2] + 1)]
+    matched = len(entries) - len(unmatched)
+    for entry in unmatched:
+        searchable = entry[3] >= _TOC_FORWARD_MIN_WORDS and len(entry[1]) >= _TOC_FORWARD_MIN_KEY
+        if searchable and mark(entry, entry[2] + 2, last):
+            matched += 1
+    return matched
 
 
 _LIST_OR_NOTE_START = re.compile(r"^(\(|\[|[-•·▪*]|[a-zçğıöşü]\)|\d+[.)]\s)")
-_KEY_VALUE = re.compile(r":\s*\d")
+# "Kabul Tarihi : 22/5/2003", "Kanun Numarası : 4857": a label, a spaced colon, a value; or any
+# colon followed by a number.
+_KEY_VALUE = re.compile(r"\S\s+:\s*\S|:\s*\d")
 _SHORT_LINE_CHARS = 60
 
 
@@ -234,6 +332,7 @@ def _is_heading_line(line: _Line, body_size: float, use_bold: bool) -> bool:
         or text.endswith(_HEADING_BAD_END)
         or _LIST_OR_NOTE_START.match(text)  # list items and "(Ek fıkra: ...)" amendment notes
         or _KEY_VALUE.search(text)  # "Kabul Tarihi : 22/5/2003" style metadata
+        or _NUMBERED_CLAUSE.match(text)  # "Madde 116 - (…" is clause text, even in bold
     ):
         return False
     larger = body_size > 0 and line.size >= body_size * _LARGER_FACTOR
@@ -326,6 +425,29 @@ def _apply_style_headings(
         else:
             close_run()
     close_run()
+    return blocks
+
+
+def _demote_empty_headings(blocks: list[_Block]) -> list[_Block]:
+    """A heading candidate with no body text before the next heading of the same or a higher
+    level heads nothing; it is front matter or layout noise, so it becomes body text.
+
+    A chapter heading followed directly by its sub-headings is kept, because body text follows
+    somewhere inside the chapter.
+    """
+    for i, block in enumerate(blocks):
+        level = block.heading_level
+        if level is None:
+            continue
+        has_body = False
+        for later in blocks[i + 1 :]:
+            if later.heading_level is None:
+                has_body = True
+                break
+            if later.heading_level <= level:
+                break
+        if not has_body:
+            block.heading_level = None
     return blocks
 
 

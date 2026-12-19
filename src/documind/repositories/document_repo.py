@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterable
 from datetime import datetime
 
 from sqlalchemy import delete, func, select, tuple_, update
@@ -129,3 +130,14 @@ async def mark_ready(
         .returning(Document.version)
     )
     return int(result.scalar_one())
+
+
+async def filenames(
+    session: AsyncSession, document_ids: Iterable[uuid.UUID]
+) -> dict[uuid.UUID, str]:
+    """One query for the display names of many documents (search results)."""
+    ids = list(set(document_ids))
+    if not ids:
+        return {}
+    rows = await session.execute(select(Document.id, Document.filename).where(Document.id.in_(ids)))
+    return {row.id: row.filename for row in rows}

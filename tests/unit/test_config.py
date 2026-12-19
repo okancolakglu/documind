@@ -13,7 +13,7 @@ def test_defaults_match_the_architecture() -> None:
         50,
         50,
         60,
-        30,
+        20,
         5,
     )
     assert s.evidence_threshold == 0.3
@@ -85,3 +85,8 @@ def test_settings_are_immutable() -> None:
     s = make_settings()
     with pytest.raises(ValidationError):
         s.rrf_k = 1  # type: ignore[misc]
+
+
+def test_ef_search_must_cover_vector_top_k() -> None:
+    with pytest.raises(ValueError, match="hnsw_ef_search"):
+        make_settings(hnsw_ef_search=20, vector_top_k=50)

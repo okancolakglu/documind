@@ -15,8 +15,8 @@ from documind import __version__
 from documind.api.container import AppContainer
 from documind.api.errors import register_exception_handlers
 from documind.api.middleware import RequestContextMiddleware
-from documind.api.routers import collections, documents, health
-from documind.core.config import Settings, get_settings
+from documind.api.routers import collections, documents, health, search
+from documind.core.config import Environment, Settings, get_settings
 from documind.core.logging import configure_logging, get_logger
 from documind.db.migrations import read_head_revision
 from documind.db.session import create_engine, create_redis, create_session_factory
@@ -69,4 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(collections.router)
     app.include_router(documents.router)
+    if settings.environment is not Environment.PROD:
+        # Debug endpoint: raw chunks and internal scores are not for end users.
+        app.include_router(search.router)
     return app

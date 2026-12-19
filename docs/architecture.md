@@ -71,7 +71,7 @@ flowchart LR
     subgraph Adapters["providers - chosen in factory"]
         AL["OpenAI - Anthropic - Gemini - Ollama - Fake"]
         AE["sentence-transformers bge-m3"]
-        AR["cross-encoder bge-reranker-v2-m3"]
+        AR["cross-encoder gte-multilingual-reranker-base"]
         AS["Local or object storage"]
     end
 
@@ -236,7 +236,8 @@ See [ADR-0004](adr/0004-hybrid-retrieval-rrf-rerank.md),
    cosine >= 0.95, and numbers/dates in the query must match exactly.
 5. **Parallel hybrid search**: vector top-50 (HNSW cosine) and lexical top-50
    (`websearch_to_tsquery` + `ts_rank_cd`), each on **its own AsyncSession**.
-6. **RRF fusion** in Python, `k = 60`, keep top-30.
+6. **RRF fusion** in Python, `k = 60`, keep top-20 (ADR-0012). Ties are broken by stable keys
+   (document content hash, chunk index, list order), never by chunk id (ADR-0004).
 7. **Cross-encoder rerank** in a worker thread, guarded by a semaphore, keep top-5.
 8. **Evidence gate**: if the max rerank score is below `EVIDENCE_THRESHOLD`, return
    "Bu bilgi yüklenen belgelerde bulunmuyor." **without calling the LLM**. The score is the
@@ -268,7 +269,7 @@ flowchart TD
     L2 -->|miss| PAR["Parallel hybrid search"]
     PAR --> VEC["Vector top 50 - HNSW cosine - session A"]
     PAR --> LEX["Lexical top 50 - tsvector - session B"]
-    VEC --> RRF["RRF fusion k 60 - keep top 30"]
+    VEC --> RRF["RRF fusion k 60 - keep top 20"]
     LEX --> RRF
     RRF --> RR["Cross-encoder rerank in thread - keep top 5"]
     RR --> EG{"Max rerank score at least EVIDENCE_THRESHOLD"}
@@ -292,17 +293,30 @@ flowchart TD
 
 See [ADR-0008](adr/0008-observability-and-evaluation.md).
 
-- Dataset: `evals/datasets/qa_v1.jsonl`, 25 questions, ~5 unanswerable, each labelled with
-  gold document(s) and page(s). Corpus in `evals/datasets/corpus/`.
+- Dataset: `evals/datasets/qa_v1.jsonl`, 25 questions (20 answerable, 5 unanswerable), each
+  labelled with gold evidence text, document and physical page (ADR-0013). Corpus (4 public
+  PDFs, committed with SHA-256) in `evals/datasets/corpus/`.
 - Ablation configurations: **A** = `vector`, **B** = `hybrid`, **C** = `hybrid_rerank`.
-- Deterministic retrieval metrics (Hit@k, MRR, nDCG) run on **every PR** and are gated against
-  `evals/baselines/retrieval_baseline.json`. The gate fails if **Hit@5 drops by >= 0.04** or
-  **MRR drops by > 0.02**. The gate is deterministic. The tolerance exists because the dataset is
-  small, not to absorb noise: one question equals 0.04 of Hit@5.
+- Retrieval metrics: Hit@1/3/5, MRR@10, nDCG@5 (standard and coverage), Recall@5, candidate
+  recall of the fused list, per category and tag, and per-stage p50/p95 latency.
+- **Two-tier deterministic gate** (ADR-0008 amendments):
+  - **PR tier:** on every PR, `paraphrase-multilingual-MiniLM-L12-v2`, configs A and B, against
+    `evals/baselines/retrieval_baseline.minilm.json`. About 1.5 minutes.
+  - **Nightly tier:** cron and manual dispatch, bge-m3 + gte reranker, A/B/C, against
+    `evals/baselines/retrieval_baseline.json`.
+
+  The gate fails if **Hit@5 drops by >= 0.04** or **MRR@10 drops by > 0.025**. With
+  20 answerable questions that is one lost question, or more than one 1 → 2 rank slip. It
+  also fails if the setup fingerprint (dataset hash, model revisions, retrieval and chunking
+  settings) differs from the baseline's. Runs are reproducible: identical per-question
+  results across fresh ingestions and across Windows and Linux.
+- Commands: `python -m evals.runner --stage retrieval ...` writes the report.
+  `python -m evals.gate check|write ...` compares a report with a baseline, or writes a new
+  baseline.
 - LLM-judge metrics (Faithfulness, Context Recall, Answer Relevancy) and abstention accuracy run
   **nightly or manually**; the judge model differs from the generator model.
-- Outputs: `report.json` + `summary.md` in `evals/reports/` (gitignored); summaries are also stored
-  in `eval_runs`.
+- Outputs: `report.json` + `summary.md` in `evals/reports/` (gitignored). Summaries go into
+  `eval_runs` from Phase 6.
 
 ```mermaid
 flowchart TD
@@ -615,11 +629,13 @@ Lookup (DIALECT 2): a KNN 1 query pre-filtered by the three tags. RediSearch ret
 | Setting | Default | Used by |
 |---|---|---|
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `BAAI/bge-m3` / `1024` | embeddings, migration |
-| `RERANKER_MODEL` | `BAAI/bge-reranker-v2-m3` | reranker |
+| `RERANKER_MODEL` / `RERANKER_REVISION` | `Alibaba-NLP/gte-multilingual-reranker-base` / `9ba3cad…` (ADR-0012) | reranker |
+| `RERANKER_MAX_LENGTH` | 512 (query + passage tokens; 256 truncates chunks, ADR-0012) | reranker |
 | `LLM_PROVIDER` / `LLM_MODEL` | `ollama` in dev | generation |
 | `JUDGE_PROVIDER` / `JUDGE_MODEL` | must differ from generator; added in Phase 6 | evals |
 | `VECTOR_TOP_K` / `LEXICAL_TOP_K` | 50 / 50 | retrieval |
-| `RRF_K` / `FUSION_TOP_K` / `RERANK_TOP_K` | 60 / 30 / 5; `RERANK_TOP_K <= FUSION_TOP_K` | retrieval |
+| `RRF_K` / `FUSION_TOP_K` / `RERANK_TOP_K` | 60 / 20 / 5; `RERANK_TOP_K <= FUSION_TOP_K` | retrieval |
+| `LEXICAL_MATCH` | `any` (OR of query terms; `all` = AND, for measurement) | lexical search |
 | `RERANK_CONCURRENCY` | small integer, semaphore size | reranker |
 | `EVIDENCE_THRESHOLD` | 0.3, on the sigmoid of the rerank logit, provisional until the Phase 4 calibration | evidence gate |
 | `CITATION_MIN_RATIO` | 90, the rapidfuzz `partial_ratio` threshold | citation verifier |
@@ -629,4 +645,4 @@ Lookup (DIALECT 2): a KNN 1 query pre-filtered by the three tags. RediSearch ret
 | `JOB_LEASE_SECONDS` / `JOB_MAX_ATTEMPTS` | lease length / 5 | worker |
 | `MAX_QUERY_CHARS` | input guard limit | input guard |
 | `EVAL_GATE_HIT5_FAIL_DROP` | 0.04, fails when the Hit@5 drop is >= this value | CI retrieval gate |
-| `EVAL_GATE_MRR_MAX_DROP` | 0.02, fails when the MRR drop is > this value | CI retrieval gate |
+| `EVAL_GATE_MRR_MAX_DROP` | 0.025, fails when the MRR drop is > this value (0.5/20 answerable) | CI retrieval gate |

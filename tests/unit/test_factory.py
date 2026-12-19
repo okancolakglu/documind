@@ -8,7 +8,6 @@ from documind.providers.factory import (
     build_embedding_provider,
     build_llm_provider,
     build_providers,
-    build_reranker,
     build_token_counter,
 )
 from tests.conftest import make_settings
@@ -30,7 +29,6 @@ def test_default_settings_build_fakes(tmp_path: object) -> None:
         (build_llm_provider, {"llm_provider": "openai", "openai_api_key": "k"}, "Phase 4"),
         (build_llm_provider, {"llm_provider": "anthropic", "anthropic_api_key": "k"}, "Phase 4"),
         (build_llm_provider, {"llm_provider": "gemini", "gemini_api_key": "k"}, "Phase 4"),
-        (build_reranker, {"reranker_provider": "cross_encoder"}, "Phase 3"),
     ],
 )
 def test_unimplemented_providers_name_their_phase(

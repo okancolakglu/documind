@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import create_async_engine
 
 from documind.main import create_app
 from tests.conftest import make_settings
-from tests.integration.conftest import REPO_ROOT, alembic_config
+from tests.integration.conftest import HEAD_REVISION, REPO_ROOT, alembic_config
 
 
 async def _get_ready(database_url: str, redis_url: str) -> httpx.Response:
@@ -49,7 +49,10 @@ async def test_ready_is_200_with_current_schema(migrated_database_url: str, redi
     body = response.json()
     assert body["status"] == "ready"
     assert set(body["checks"]) == {"postgres", "pgvector", "schema", "redis"}
-    assert body["checks"]["schema"]["details"] == {"expected": "0002", "found": "0002"}
+    assert body["checks"]["schema"]["details"] == {
+        "expected": HEAD_REVISION,
+        "found": HEAD_REVISION,
+    }
 
 
 async def test_ready_is_503_after_downgrade_to_base(
@@ -63,7 +66,7 @@ async def test_ready_is_503_after_downgrade_to_base(
     schema = response.json()["checks"]["schema"]
     assert schema["ok"] is False
     assert schema["error"] == "no schema revision recorded; run migrations"
-    assert schema["details"] == {"expected": "0002", "found": None}
+    assert schema["details"] == {"expected": HEAD_REVISION, "found": None}
 
 
 async def test_ready_is_503_with_unknown_revision_in_db(
@@ -78,7 +81,7 @@ async def test_ready_is_503_with_unknown_revision_in_db(
     assert response.status_code == 503
     schema = response.json()["checks"]["schema"]
     assert schema["error"] == "schema revision mismatch"
-    assert schema["details"] == {"expected": "0002", "found": "deadbeef"}
+    assert schema["details"] == {"expected": HEAD_REVISION, "found": "deadbeef"}
     # Everything else is fine: only the schema check fails the endpoint.
     others = {k: v["ok"] for k, v in response.json()["checks"].items() if k != "schema"}
     assert others == {"postgres": True, "pgvector": True, "redis": True}
@@ -94,7 +97,7 @@ async def test_ready_is_503_when_database_was_never_migrated(
     assert checks["pgvector"]["error"] == "pgvector extension is not installed"
     assert checks["pgvector"]["details"] == {"version": None, "required": ">=0.8"}
     assert checks["schema"]["error"] == "alembic_version table not found; run migrations"
-    assert checks["schema"]["details"] == {"expected": "0002", "found": None}
+    assert checks["schema"]["details"] == {"expected": HEAD_REVISION, "found": None}
     assert checks["redis"]["ok"] is True
 
 

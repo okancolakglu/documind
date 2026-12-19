@@ -19,10 +19,14 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
+from documind.db.migrations import read_head_revision
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 POSTGRES_IMAGE = "pgvector/pgvector:pg17"
 REDIS_IMAGE = "redis:8"
 EMBEDDING_DIM = 1024
+# The newest shipped migration, so tests do not need editing for every new revision.
+HEAD_REVISION = read_head_revision(REPO_ROOT / "alembic.ini")
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:

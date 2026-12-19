@@ -1,0 +1,75 @@
+{
+  "tier": "nightly",
+  "rules": {
+    "hit5_fail_drop": 0.04,
+    "mrr_max_drop": 0.025
+  },
+  "fingerprint": {
+    "dataset_sha256": "e1354e4953f5617a5d9a2dae8ee8d0d8f6ab366f8783298a42ebecb155094b15",
+    "lexical_match": "any",
+    "embedding": {
+      "model": "BAAI/bge-m3",
+      "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+      "dim": 1024,
+      "max_seq_length": 1024,
+      "batch_size": 16
+    },
+    "default_reranker": {
+      "model": "Alibaba-NLP/gte-multilingual-reranker-base",
+      "revision": "9ba3cad4568fc0c9299265c963d1eb11df23840d",
+      "trust_remote_code": false
+    },
+    "rerank_max_length": 512,
+    "retrieval": {
+      "vector_top_k": 50,
+      "lexical_top_k": 50,
+      "rrf_k": 60,
+      "fusion_top_k": 20,
+      "top_k": 10,
+      "lexical_weight": 1.0
+    },
+    "hnsw_ef_search": 100,
+    "chunking": {
+      "tokenizer": "cl100k_base",
+      "target": 450,
+      "overlap": 0.15
+    }
+  },
+  "metrics": {
+    "vector": {
+      "hit@1": 0.7,
+      "hit@3": 0.9,
+      "hit@5": 0.9,
+      "mrr@10": 0.8154761904761905,
+      "ndcg@5": 0.7600785736263389,
+      "cov_ndcg@5": 0.7952217729734793,
+      "recall@5": 0.85
+    },
+    "hybrid": {
+      "hit@1": 0.55,
+      "hit@3": 0.85,
+      "hit@5": 0.85,
+      "mrr@10": 0.7050595238095239,
+      "ndcg@5": 0.6846241811764741,
+      "cov_ndcg@5": 0.7299783009662202,
+      "recall@5": 0.825
+    },
+    "hybrid_rerank": {
+      "hit@1": 0.8,
+      "hit@3": 0.95,
+      "hit@5": 1.0,
+      "mrr@10": 0.8791666666666667,
+      "ndcg@5": 0.8447084328186802,
+      "cov_ndcg@5": 0.8930650337229981,
+      "recall@5": 0.975
+    }
+  },
+  "generated_from": {
+    "started": "2026-12-19T23:09:29+00:00",
+    "git": {
+      "sha": "b9e5a3a",
+      "dirty": true
+    },
+    "answerable_questions": 20
+  }
+}

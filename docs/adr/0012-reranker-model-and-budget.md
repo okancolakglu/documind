@@ -1,0 +1,147 @@
+# ADR-0012: Reranker model, candidate budget and max_length
+
+- **Status:** Accepted (2026-12-20). Supersedes the "top-30 rerank" and reranker-model items of [ADR-0004](0004-hybrid-retrieval-rrf-rerank.md)
+- **Date:** 2026-12-20
+- **Related:** [ADR-0004](0004-hybrid-retrieval-rrf-rerank.md), [ADR-0005](0005-hallucination-defense-and-guardrails.md), [ADR-0008](0008-observability-and-evaluation.md), [ADR-0013](0013-evaluation-dataset-and-relevance.md)
+
+## Context
+
+ADR-0004 fixed the shape of the pipeline (fused top-30 → cross-encoder → top-5) and named
+`BAAI/bge-reranker-v2-m3` as the reranker. On the target hardware (CPU only, 16 threads) the
+first real evaluation showed the reranker to be **more than 99% of query latency**:
+about 11 s p50 and 19 s p95 per query at 30 candidates and `max_length` 512. Retrieval
+itself (embed, vector, lexical, fusion) takes about 110 ms.
+
+That is too slow for an interactive product. It also makes the evidence gate (ADR-0005) depend
+on whichever model is chosen, because each model has its own score scale.
+
+Two principles constrain the choice:
+
+1. **Supply chain.** At equal quality, prefer a model that loads with
+   `trust_remote_code=False`. A model that needs remote code runs arbitrary Python from the
+   Hub at load time. That code must then be pinned to a commit and reviewed.
+2. **Measure, don't assume.** Every candidate is pinned to a revision and measured on the
+   same candidates, which are the hybrid fused lists for the 25 questions of `qa_v1`.
+
+## Measurement
+
+Run on 2026-12-19 by `python -m evals.runner --stage retrieval --rerank-matrix`
+(reports `20261219T215401Z`, and `20261219T220236Z` for the float32 re-run of gte). Metrics
+are over the 20 answerable questions. Latency is per query, after a warm-up.
+
+| reranker (revision) | params | N | max_len | p50 ms | p95 ms | hit@5 | MRR@10 | cov nDCG@5 | recall@5 |
+|---|---|---|---|---|---|---|---|---|---|
+| bge-reranker-v2-m3 (953dc6f) | 568M | 20 | 256 | 5 540 | 5 910 | 0.850 | 0.787 | 0.795 | 0.850 |
+| | | 30 | 256 | 8 376 | 8 451 | 0.850 | 0.787 | 0.795 | 0.850 |
+| | | 20 | 512 | 7 915 | 12 424 | 0.950 | 0.831 | 0.856 | 0.950 |
+| | | 30 | 512 | 10 867 | 18 896 | 0.950 | 0.822 | 0.849 | 0.950 |
+| mmarco-mMiniLMv2-L12-H384-v1 (1427fd6) | 118M | 20 | 256 | 456 | 493 | 0.900 | 0.707 | 0.751 | 0.900 |
+| | | 30 | 256 | 713 | 736 | 0.900 | 0.707 | 0.751 | 0.900 |
+| | | 20 | 512 | 653 | 1 212 | 0.900 | 0.771 | 0.804 | 0.900 |
+| | | 30 | 512 | 1 039 | 2 046 | 0.900 | 0.771 | 0.804 | 0.900 |
+| gte-multilingual-reranker-base (9ba3cad) | 306M | 20 | 256 | 2 430 | 2 544 | 0.950 | 0.799 | 0.829 | 0.950 |
+| | | 30 | 256 | 3 487 | 3 884 | 0.950 | 0.798 | 0.829 | 0.950 |
+| | | 20 | 512 | **3 174** | **5 151** | **1.000** | **0.879** | **0.893** | **0.975** |
+| | | 30 | 512 | 4 875 | 7 438 | 1.000 | 0.875 | 0.890 | 0.975 |
+
+Findings:
+
+- **The candidate budget N barely changes quality.** Candidate recall of the fused list is
+  already 1.0 at N=20. The extra 10 candidates only add latency (about +40%).
+- **`max_length` 256 truncates the evidence.** Chunks are about 450 tokens (ADR-0003) plus
+  the section header, so at 256 the cross-encoder never sees the second half of a chunk.
+  Every model loses quality at 256.
+- **gte loaded in float16 on CPU is about 5× slower.** The checkpoint declares
+  `dtype: float16`, and sentence-transformers honours that on CPU, where float16 kernels are
+  slow (first run: 16.6 s p50 at 20/512). The metrics are identical in float32. The adapter
+  now always loads float32 on CPU (`model_kwargs`, unit-tested).
+- **gte loads natively.** At the pinned revision, gte uses the `gte` architecture built into
+  transformers 5.x (`GteConfig`), and it loads with `trust_remote_code=False`. The earlier
+  remote code (`Alibaba-NLP/new-impl@40ced75`) was reviewed anyway. It imports only torch,
+  transformers and optional xformers. It makes no network, file, subprocess, `eval` or `exec`
+  calls.
+- **Score scales differ.** These are top-1 sigmoid scores, the input to the evidence gate:
+
+  | reranker (N=20, 512) | answerable min / median | unanswerable (no topic) max | unanswerable (topic exists) | cross-lingual answerable q14 / q15 |
+  |---|---|---|---|---|
+  | bge-reranker-v2-m3 | 0.017 / 0.970 | 0.006 | 0.561, 0.979 | 0.017 / 0.020 |
+  | mmarco-mMiniLMv2 | 0.456 / 0.991 | 0.037 | 0.968, 0.999 | — / 0.728 |
+  | gte-multilingual | 0.507 / 0.738 | 0.393 | 0.596, 0.719 | 0.546 / 0.507 |
+
+  - With any single threshold, the best in-sample accuracy is 23/25 for every model. In each
+    case the two misses are the "topic exists, information absent" questions (q22, q23). A
+    relevance score cannot detect those by construction, so they belong to the `answerable`
+    flag and citation verification (ADR-0005).
+  - bge-reranker-v2-m3 gives Turkish questions over English passages near-zero scores. A gate
+    on it would abstain on cross-lingual questions that can be answered. gte does not do this,
+    but its range is compressed: the margin between the lowest answerable score and the
+    highest no-topic unanswerable score is only 0.11.
+
+## Decision
+
+- **Reranker:** `Alibaba-NLP/gte-multilingual-reranker-base` at revision
+  `9ba3cad4568fc0c9299265c963d1eb11df23840d`, with `trust_remote_code=False`.
+- **Candidates (`FUSION_TOP_K`):** 20, down from 30.
+- **`RERANKER_MAX_LENGTH`:** 512.
+- **CPU weights are always float32.** This is already implemented and applies to any model.
+- `bge-reranker-v2-m3` remains a supported configuration, e.g. on a GPU, where its latency
+  is not a concern. The 568M → 306M parameter drop also lowers the api container's memory.
+
+Compared with the current default (bge-v2-m3, 30/512) on this dataset:
+
+- p50 latency drops by 3.4× (10.9 s → 3.2 s) and p95 by 3.7× (18.9 s → 5.2 s).
+- hit@5 rises from 0.95 to 1.00 and MRR@10 from 0.822 to 0.879.
+
+Measured with the new defaults (the nightly baseline, report `20261219T231235Z`):
+hybrid_rerank p50 2.8 s / p95 4.7 s, Hit@5 1.000, MRR@10 0.879, coverage nDCG@5 0.893,
+Recall@5 0.975 (`evals/baselines/retrieval_baseline.json`).
+
+**Evidence-gate thresholds are model-specific.** They are calibrated in Phase 4 against the
+chosen model and stored with its revision. The numbers above are one input, not the threshold
+itself.
+
+### Caveats recorded at acceptance
+
+- **Selection bias.** The model, N and `max_length` were chosen on the same 20 answerable
+  questions they are scored on, and the margin over bge-reranker-v2-m3 is one or two
+  questions. The reported quality of the chosen configuration is therefore optimistic. It is
+  re-validated in Phase 6 with bootstrap confidence intervals and with new questions that
+  played no part in this choice. If the interval overlaps bge-reranker-v2-m3, the decision
+  rests on latency alone.
+- **p50 ≈ 3 s is a CPU demo latency, not a production target.** Production needs a GPU
+  (`RERANKER_DEVICE`) or a smaller or quantised model. The port and the configuration
+  already allow either without code changes. The stage timings in `query_logs` (ADR-0008)
+  show the rerank share.
+
+## Alternatives considered
+
+| Alternative | Why not |
+|---|---|
+| Keep bge-reranker-v2-m3 at 30/512 | 11 s p50 on CPU, no better quality on this set, and it suppresses scores for cross-lingual questions. |
+| bge-reranker-v2-m3 at 20/256 | Still 5.5 s, and it is the worst on quality (hit@5 0.85). |
+| mmarco-mMiniLMv2-L12 | 5× faster than gte, but MRR@10 is 0.771 vs 0.879. It also gives 0.97–1.0 to two unanswerable questions, which is a poor signal for the gate. A good **PR-gate** model because it is fast (ADR-0008 two-tier CI). |
+| No reranker (vector or hybrid only) | Vector alone: hit@5 0.90, MRR 0.815. Unreranked RRF hybrid is worse (MRR 0.672, see ADR-0004). Without rerank scores the evidence gate has no calibrated signal. |
+| ONNX / int8 quantisation of the reranker | Probably 2–3× faster again, but it adds a second inference stack and needs its own quality check. Deferred: revisit if 3 s is still too slow. |
+| GPU | Not available on the target deployment. The configuration keeps `RERANKER_DEVICE` open for it. |
+
+## Consequences
+
+- Interactive queries take about 3 s on CPU instead of about 11 s. Rerank is still the
+  dominant stage, and the stage timings in `query_logs` (ADR-0008) make that visible.
+- **n is small:** 20 answerable questions, so one question is worth 0.05 on hit@5. The
+  quality gap between gte and bge is one or two questions. The decision rests mainly on
+  latency and score behaviour, with quality "at least equal". It must be rechecked when the
+  dataset grows.
+- The evidence-gate calibration (Phase 4) is tied to this model and revision. Changing the
+  reranker means recalibrating the gate.
+- ADR-0004's "30 candidates" becomes 20, and its top-30 item is marked superseded by this ADR.
+- Defaults changed in `core/config.py` (`RERANKER_MODEL`, `RERANKER_REVISION` pinned,
+  `FUSION_TOP_K=20`), `.env.example`, `evals/runner.py` and CLAUDE.md.
+
+## Verification
+
+- `evals/runner.py --rerank-matrix` reproduces the table. Revisions are pinned in
+  `evals/runner.py` (`RERANKERS`).
+- `tests/unit/test_cross_encoder_adapter.py` checks that float32 is forced on CPU.
+- The nightly real-model eval (ADR-0008) runs with the chosen reranker, so a regression after
+  a model or revision change shows up there.

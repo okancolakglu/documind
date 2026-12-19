@@ -19,13 +19,26 @@ from documind.providers.embeddings._common import ensure_dimensions
 
 
 class SentenceTransformerEmbeddingProvider:
-    def __init__(self, model_name: str, *, dim: int, batch_size: int, device: str) -> None:
+    def __init__(
+        self,
+        model_name: str,
+        *,
+        dim: int,
+        batch_size: int,
+        device: str,
+        max_seq_length: int | None = None,
+        revision: str | None = None,
+    ) -> None:
         try:
             from sentence_transformers import SentenceTransformer
         except ImportError as exc:  # pragma: no cover - depends on the optional extra
             msg = "sentence-transformers is not installed; install the 'ml' extra"
             raise ProviderError(msg) from exc
-        self._model: Any = SentenceTransformer(model_name, device=device)
+        self._model: Any = SentenceTransformer(model_name, device=device, revision=revision)
+        if max_seq_length is not None:
+            # Activation memory grows with the longest input in a batch; the cap bounds it.
+            current = int(getattr(self._model, "max_seq_length", None) or max_seq_length)
+            self._model.max_seq_length = min(current, max_seq_length)
         # sentence-transformers >= 6 renamed the method; the old name only warns.
         get_dimension = getattr(self._model, "get_embedding_dimension", None) or (
             self._model.get_sentence_embedding_dimension
