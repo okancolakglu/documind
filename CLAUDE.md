@@ -1,3 +1,5 @@
+> **In a new session, read [docs/HANDOFF.md](docs/HANDOFF.md) first.**
+
 # CLAUDE.md — DocuMind
 
 DocuMind is a production-grade **Hybrid RAG + Guardrails + Automated Evaluation** platform for
