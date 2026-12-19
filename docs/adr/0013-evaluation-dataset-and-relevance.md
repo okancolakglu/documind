@@ -167,7 +167,7 @@ with a key that covers everything that changes a vector: model name and revision
 - **Human check against the PDFs (2026-12-20).** The project owner checked q02, q10, q16, q17,
   q18 and q19 in the source PDFs (questions, gold pages, evidence and reference answers) and
   found no errors. Together with the earlier review of q04, q05, q08, q14, q18 and q22, the
-  dataset was frozen at sha256 `e1354e49…`, the version both baselines were generated from.
+  dataset was frozen at sha256 `bad7fd62…` (computed with LF line endings, see `evals/dataset.py:content_sha256`), the version both baselines were generated from.
 
 ## Revisit when
 

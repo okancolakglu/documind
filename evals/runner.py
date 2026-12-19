@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import argparse
 import gc
-import hashlib
 import json
 import subprocess
 import sys
@@ -51,7 +50,7 @@ from documind.services.retrieval.hybrid import (
 )
 from evals import report as rpt
 from evals.corpus import DATASET_PATH
-from evals.dataset import Question, load
+from evals.dataset import Question, content_sha256, load
 from evals.embedding_cache import CachedEmbeddings, EmbeddingFingerprint, EmbeddingStore
 from evals.harness import Labels, StoredChunk, eval_database, ingest_corpus, label, load_chunks
 from evals.metrics.retrieval import first_relevant_rank
@@ -526,7 +525,7 @@ def run_meta(args: argparse.Namespace, questions: Sequence[Question]) -> dict[st
         "git": git_state(),
         "dataset": {
             "path": args.dataset.relative_to(EVALS_DIR.parent).as_posix(),
-            "sha256": hashlib.sha256(args.dataset.read_bytes()).hexdigest(),
+            "sha256": content_sha256(args.dataset),
             "questions": len(questions),
             "answerable": sum(q.answerable for q in questions),
         },

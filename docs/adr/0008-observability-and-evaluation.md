@@ -85,7 +85,9 @@ regressions without paid API calls in CI.
    revisions, and the retrieval, chunking and lexical-match settings. If any of them differs,
    the check fails with "regenerate the baseline". Comparing numbers from different setups
    would be meaningless, and a silent pass would hide the change. Regenerating is an
-   explicit, reviewed commit (`python -m evals.gate write`).
+   explicit, reviewed commit (`python -m evals.gate write`). The dataset hash is taken with
+   line endings normalised to LF. A Windows checkout holds CRLF and CI holds LF, and a raw-byte
+   hash made the first baselines unusable in CI. That was caught before any push.
 4. **Determinism is measured, not assumed.** Chunk-id tie-breaks made two identical runs
    differ (Hit@1 0.50 vs 0.55). They were replaced by stable keys (ADR-0004, amendment 6).
    Two runs with fresh ingestions now give identical per-question results, and the PR-tier

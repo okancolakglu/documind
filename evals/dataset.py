@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Any, Literal
@@ -110,6 +111,18 @@ class Question(BaseModel):
     @property
     def golds(self) -> list[GoldEvidence]:
         return [g.as_evidence() for g in self.gold]
+
+
+def content_sha256(path: Path) -> str:
+    """SHA-256 of a text file with line endings normalised to LF.
+
+    The repository stores text with LF (``.gitattributes``), but a Windows checkout may hold
+    CRLF. Hashing raw bytes would give the same dataset two identities, and the gate's
+    fingerprint check (ADR-0008) would fail on every CI run against a baseline written on
+    Windows.
+    """
+    data = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(data).hexdigest()
 
 
 def load(path: Path) -> list[Question]:

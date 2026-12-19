@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
-from evals.dataset import Question
+from evals.dataset import Question, content_sha256
 from evals.relevance import GoldEvidence, canonical, matched_gold, matches
 from evals.tools.validate_dataset import longest_shared_run
 from pydantic import ValidationError
@@ -124,3 +126,12 @@ def test_expected_behaviour_rules() -> None:
         Question.model_validate(_question(**base, expected_behavior="answer"))
     with pytest.raises(ValidationError, match="expect 'answer'"):
         Question.model_validate(_question(expected_behavior="abstain"))
+
+
+def test_dataset_hash_ignores_line_endings(tmp_path: Path) -> None:
+    lf, crlf = tmp_path / "lf.jsonl", tmp_path / "crlf.jsonl"
+    lf.write_bytes(b'{"id": "q01"}\n{"id": "q02"}\n')
+    crlf.write_bytes(b'{"id": "q01"}\r\n{"id": "q02"}\r\n')
+    assert content_sha256(lf) == content_sha256(crlf)
+    crlf.write_bytes(b'{"id": "q01"}\r\n{"id": "q03"}\r\n')
+    assert content_sha256(lf) != content_sha256(crlf)
