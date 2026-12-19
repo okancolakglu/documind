@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import re
 
+from documind.domain.text import fold_case
+
 _WORD_RE = re.compile(r"\w+", re.UNICODE)
 
 
 def tokenize(text: str) -> list[str]:
-    """Lower-cased word tokens; Unicode-aware so Turkish letters stay intact."""
-    return [token.casefold() for token in _WORD_RE.findall(text)]
+    """Case-folded word tokens (Turkish-safe: no stray combining dots)."""
+    return _WORD_RE.findall(fold_case(text))

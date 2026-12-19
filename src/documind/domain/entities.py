@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Literal
@@ -74,3 +75,74 @@ class LLMResult[T]:
     model: str
     usage: TokenUsage
     latency_ms: float
+
+
+# --------------------------------------------------------------------------- ingestion
+
+
+class DocumentType(StrEnum):
+    PDF = "pdf"
+    MARKDOWN = "markdown"
+
+    @property
+    def mime_type(self) -> str:
+        return {DocumentType.PDF: "application/pdf", DocumentType.MARKDOWN: "text/markdown"}[self]
+
+    @property
+    def extension(self) -> str:
+        return {DocumentType.PDF: ".pdf", DocumentType.MARKDOWN: ".md"}[self]
+
+
+@dataclass(frozen=True, slots=True)
+class TextBlock:
+    """One unit of parsed text: a heading or a paragraph.
+
+    ``page`` is 1-based. ``page_end`` is set only when a paragraph continues on a later page.
+    """
+
+    text: str
+    page: int
+    heading_level: int | None = None
+    page_end: int | None = None
+
+    @property
+    def last_page(self) -> int:
+        return self.page_end if self.page_end is not None else self.page
+
+    @property
+    def is_heading(self) -> bool:
+        return self.heading_level is not None
+
+
+@dataclass(frozen=True, slots=True)
+class ParsedDocument:
+    page_count: int
+    blocks: tuple[TextBlock, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class ChunkDraft:
+    """A chunk before embedding. ``content`` is stored; ``embed_text`` is what gets embedded."""
+
+    index: int
+    content: str
+    section_path: str | None
+    page_start: int
+    page_end: int
+    token_count: int
+
+    @property
+    def embed_text(self) -> str:
+        # Contextual chunk header (ADR-0003): the heading chain travels with the text.
+        return f"{self.section_path}\n\n{self.content}" if self.section_path else self.content
+
+
+@dataclass(frozen=True, slots=True)
+class ClaimedJob:
+    """An ingestion job owned by one worker (``locked_by``) under a lease (ADR-0001)."""
+
+    id: int
+    document_id: uuid.UUID
+    attempts: int
+    max_attempts: int
+    locked_by: str

@@ -57,7 +57,11 @@ def test_upgrade_downgrade_upgrade(fresh_database_url: str) -> None:
     tables, types, version = snapshot(fresh_database_url)
     assert tables >= APP_TABLES
     assert types == APP_TYPES
-    assert version == "0001"
+    assert version == "0002"
+
+    command.downgrade(cfg, "0001")  # step down one revision: 0002's downgrade is exercised
+    assert snapshot(fresh_database_url)[2] == "0001"
+    command.upgrade(cfg, "head")
 
     command.downgrade(cfg, "base")
     tables, types, version = snapshot(fresh_database_url)
@@ -69,7 +73,7 @@ def test_upgrade_downgrade_upgrade(fresh_database_url: str) -> None:
     tables, types, version = snapshot(fresh_database_url)
     assert tables >= APP_TABLES
     assert types == APP_TYPES
-    assert version == "0001"
+    assert version == "0002"
 
 
 def test_offline_sql_is_reviewable(fresh_database_url: str) -> None:

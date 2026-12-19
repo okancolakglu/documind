@@ -10,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 
+from documind.domain.text import fold_case
 from tests.integration.conftest import EMBEDDING_DIM
 
 VECTOR_LITERAL = "[" + ",".join(["0.01"] * EMBEDDING_DIM) + "]"
@@ -68,8 +69,9 @@ async def _chunk(
         await conn.execute(
             text(
                 "INSERT INTO chunks (document_id, collection_id, chunk_index, content, "
-                "section_path, page_start, page_end, token_count, embedding_model, embedding, "
-                "ts_config) VALUES (:d, :c, 0, :content, :section, :ps, :pe, 5, 'fake', "
+                "section_path, search_section, search_text, page_start, page_end, token_count, "
+                "embedding_model, embedding, ts_config) VALUES (:d, :c, 0, :content, :section, "
+                ":search_section, :search_text, :ps, :pe, 5, 'fake', "
                 "CAST(:emb AS vector), CAST(:cfg AS regconfig)) RETURNING id"
             ),
             {
@@ -77,6 +79,9 @@ async def _chunk(
                 "c": collection_id,
                 "content": content,
                 "section": section_path,
+                # What the pipeline writes (ADR-0011); English/simple text folds like lower().
+                "search_section": fold_case(section_path) if section_path else None,
+                "search_text": fold_case(content),
                 "ps": page_start,
                 "pe": page_end,
                 "emb": VECTOR_LITERAL,

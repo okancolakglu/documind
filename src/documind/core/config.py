@@ -31,6 +31,8 @@ class LLMProviderName(StrEnum):
 class EmbeddingProviderName(StrEnum):
     FAKE = "fake"
     SENTENCE_TRANSFORMERS = "sentence_transformers"
+    OPENAI = "openai"
+    OLLAMA = "ollama"
 
 
 class RerankerProviderName(StrEnum):
@@ -86,12 +88,23 @@ class Settings(BaseSettings):
     embedding_provider: EmbeddingProviderName = EmbeddingProviderName.FAKE
     embedding_model: str = "BAAI/bge-m3"
     embedding_dim: int = Field(default=1024, ge=1)
+    embedding_batch_size: int = Field(default=32, ge=1)
+    embedding_device: str = "cpu"
+    openai_base_url: str = "https://api.openai.com/v1"
+    http_timeout_seconds: float = Field(default=60.0, gt=0)
+    # Chunk sizing tokenizer: "tiktoken:<encoding>" or "whitespace". It only approximates the
+    # embedding model's own tokenizer (ADR-0003).
+    tokenizer: str = Field(
+        default="tiktoken:cl100k_base", pattern=r"^(tiktoken:[\w.-]+|whitespace)$"
+    )
 
     reranker_provider: RerankerProviderName = RerankerProviderName.FAKE
     reranker_model: str = "BAAI/bge-reranker-v2-m3"
 
     storage_backend: StorageBackend = StorageBackend.LOCAL
     storage_root: Path = Path("data/storage")
+    # Second line of defence; the reverse proxy limit is the first (ADR-0010).
+    max_upload_mb: int = Field(default=50, ge=1, le=1024)
 
     # --- Retrieval (ADR-0004) ----------------------------------------------
     vector_top_k: int = Field(default=50, ge=1)
@@ -155,7 +168,16 @@ class Settings(BaseSettings):
             env_name = f"{self.llm_provider.value.upper()}_API_KEY"
             msg = f"llm_provider={self.llm_provider.value!r} requires {env_name} to be set"
             raise ValueError(msg)
+        if self.embedding_provider is EmbeddingProviderName.OPENAI and not _has_secret(
+            self.openai_api_key
+        ):
+            msg = "embedding_provider='openai' requires OPENAI_API_KEY to be set"
+            raise ValueError(msg)
         return self
+
+    @property
+    def max_upload_bytes(self) -> int:
+        return self.max_upload_mb * 1024 * 1024
 
     def api_key_for(self, provider: LLMProviderName) -> SecretStr | None:
         """Return the API key configured for a provider, if any."""

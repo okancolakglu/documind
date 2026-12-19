@@ -49,7 +49,7 @@ async def test_ready_is_200_with_current_schema(migrated_database_url: str, redi
     body = response.json()
     assert body["status"] == "ready"
     assert set(body["checks"]) == {"postgres", "pgvector", "schema", "redis"}
-    assert body["checks"]["schema"]["details"] == {"expected": "0001", "found": "0001"}
+    assert body["checks"]["schema"]["details"] == {"expected": "0002", "found": "0002"}
 
 
 async def test_ready_is_503_after_downgrade_to_base(
@@ -63,7 +63,7 @@ async def test_ready_is_503_after_downgrade_to_base(
     schema = response.json()["checks"]["schema"]
     assert schema["ok"] is False
     assert schema["error"] == "no schema revision recorded; run migrations"
-    assert schema["details"] == {"expected": "0001", "found": None}
+    assert schema["details"] == {"expected": "0002", "found": None}
 
 
 async def test_ready_is_503_with_unknown_revision_in_db(
@@ -78,7 +78,7 @@ async def test_ready_is_503_with_unknown_revision_in_db(
     assert response.status_code == 503
     schema = response.json()["checks"]["schema"]
     assert schema["error"] == "schema revision mismatch"
-    assert schema["details"] == {"expected": "0001", "found": "deadbeef"}
+    assert schema["details"] == {"expected": "0002", "found": "deadbeef"}
     # Everything else is fine: only the schema check fails the endpoint.
     others = {k: v["ok"] for k, v in response.json()["checks"].items() if k != "schema"}
     assert others == {"postgres": True, "pgvector": True, "redis": True}
@@ -91,9 +91,10 @@ async def test_ready_is_503_when_database_was_never_migrated(
     assert response.status_code == 503
     checks = response.json()["checks"]
     assert checks["postgres"]["ok"] is True
-    assert checks["pgvector"]["error"] == "DependencyUnavailableError"
+    assert checks["pgvector"]["error"] == "pgvector extension is not installed"
+    assert checks["pgvector"]["details"] == {"version": None, "required": ">=0.8"}
     assert checks["schema"]["error"] == "alembic_version table not found; run migrations"
-    assert checks["schema"]["details"] == {"expected": "0001", "found": None}
+    assert checks["schema"]["details"] == {"expected": "0002", "found": None}
     assert checks["redis"]["ok"] is True
 
 

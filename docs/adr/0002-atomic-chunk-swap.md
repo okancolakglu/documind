@@ -1,6 +1,6 @@
 # ADR-0002: Atomic chunk swap with embeddings computed outside the transaction
 
-- **Status:** Accepted
+- **Status:** Accepted (amended in Phase 2: lock order, fencing, stale-content guard)
 - **Date:** 2026-12-19
 - **Related:** [ADR-0001](0001-postgres-ingestion-queue.md), [ADR-0006](0006-generational-semantic-cache.md)
 
@@ -15,14 +15,22 @@ partially processed document, and the cache must know exactly when the corpus ch
 
 1. Parse, chunk and **embed outside any database transaction**. The worker keeps the results in
    memory.
-2. Then, in **one short transaction**:
+2. Then, in **one short transaction**, in this order:
+   - `SELECT … FROM documents WHERE id = :doc FOR UPDATE`. The document row is always locked
+     first (also by DELETE and by an upload of a new version), so these never deadlock. If the
+     document was deleted meanwhile, there is nothing to do.
+   - **Fence the job:** `UPDATE ingestion_jobs SET status = 'SUCCEEDED' WHERE id = :job AND
+     locked_by = :me AND status = 'RUNNING'`. Zero rows means this worker lost its lease
+     (ADR-0001), so it raises `LeaseLostError` and rolls back.
+   - **Stale-content guard:** if `documents.content_sha256` no longer equals the hash that was
+     processed, a newer version was uploaded during processing. That version's own job will
+     index it, so this result is discarded (the job is still `SUCCEEDED`, as "superseded").
    - `DELETE FROM chunks WHERE document_id = :doc`
    - bulk `INSERT` of the new chunks (with `collection_id` and `ts_config` copied from the
-     collection)
+     collection, and the application-folded `search_section` / `search_text`, ADR-0011)
    - update the document: `status = 'READY'`, `version = version + 1`, `chunk_count`,
      `page_count`, `processed_at = now()`, `error_message = NULL`
    - `UPDATE collections SET corpus_version = corpus_version + 1 WHERE id = :coll`
-   - mark the job `SUCCEEDED`
 3. Deleting a document also bumps `corpus_version` in the same transaction (chunks go away through
    `ON DELETE CASCADE`).
 
@@ -68,9 +76,19 @@ document itself stays READY with its previous chunks. See the example in
 
 ## Verification
 
-- Integration test: concurrent query during a swap never returns chunks of a non-READY document.
-- Test: a failure before `COMMIT` leaves the previous chunk set and `corpus_version` unchanged.
-- Test: re-running the same job yields identical chunk rows.
+Integration tests (`tests/integration/test_ingestion_pipeline.py`):
+
+- Re-upload: until the swap the document stays `READY` with its old chunk ids; after it, all
+  chunks are new, `documents.version = 2`, `corpus_version` +1, and the old blob is deleted.
+- Fault injection: an extra chunk with `page_start = 0` violates `ck_chunks_page_range` *after*
+  the old chunks were deleted in the same transaction. Afterwards the old chunks (ids and
+  content), `version`, `status` and `corpus_version` are unchanged, and the fenced job update
+  was rolled back too, so the job is still `RUNNING` for this worker to retry.
+- Stale content: a new version uploaded while the old one is being embedded is not overwritten
+  by the old result.
+- DELETE: chunks and jobs cascade, `corpus_version` +1 in the same transaction, the blob is
+  removed after commit.
+- Concurrent reads during a swap are checked in Phase 3, when the retrieval queries exist.
 
 ## Revisit when
 

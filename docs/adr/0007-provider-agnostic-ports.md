@@ -66,9 +66,23 @@ class Reranker(Protocol):
 @runtime_checkable
 class FileStorage(Protocol):
     async def put(self, key: str, data: bytes) -> str: ...  # returns storage_uri
+    async def put_file(self, key: str, source: Path) -> str: ...  # moves the file (Phase 2)
     async def get(self, uri: str) -> bytes: ...
     async def delete(self, uri: str) -> None: ...
+
+
+@runtime_checkable
+class TokenCounter(Protocol):  # Phase 2: chunk sizing (ADR-0003)
+    @property
+    def name(self) -> str: ...
+    def count(self, text: str) -> int: ...
 ```
+
+`put_file` exists so that an upload streamed to a temporary file (ADR-0010) can be moved into
+storage without being read into memory again. The local adapter uses `os.replace`, which is
+atomic on the same filesystem, and falls back to copy-then-replace across filesystems.
+`TokenCounter` is a port because the right tokenizer depends on the embedding model; the
+default adapter is tiktoken `cl100k_base` (an approximation, see ADR-0003).
 
 `SchemaModel` keeps the domain free of a Pydantic import: any class with these two classmethods
 fits, and Pydantic models fit structurally. `runtime_checkable` lets tests assert conformance with
@@ -78,7 +92,15 @@ fits, and Pydantic models fit structurally. `runtime_checkable` lets tests asser
   outputs, Anthropic tool use / structured outputs, Gemini `response_schema`, Ollama `format`
   with a JSON schema). Its result is always validated again with the Pydantic `schema`.
 - Adapters live in `providers/llm/{openai,anthropic,gemini,ollama,fake}.py`,
-  `providers/embeddings/`, `providers/reranker/`, `providers/storage/`.
+  `providers/embeddings/`, `providers/reranker/`, `providers/storage/`, `providers/tokenizers/`.
+- **Embedding adapters (Phase 2):** `fake`, `sentence_transformers` (model loaded once at
+  process start, `normalize_embeddings=True`, inference in a worker thread behind an
+  `anyio.CapacityLimiter(1)` so one process never runs two batches on the CPU at once),
+  `openai` (raw httpx, sends `dimensions=EMBEDDING_DIM`) and `ollama` (`/api/embed`, vectors
+  L2-normalised by the adapter). All of them check that every returned vector has
+  `EMBEDDING_DIM` components and raise `EmbeddingDimensionError` otherwise. A wrong
+  dimension must fail loudly at ingestion, not as a pgvector error deep inside the swap. HTTP
+  adapters retry 408/409/429/5xx with exponential backoff and honour `Retry-After`.
 - **Only `providers/factory.py` selects concrete adapters**, based on settings. Services receive
   ports via dependency injection. This rule is enforced by import-linter.
 - The fake providers are deterministic (scripted LLM outputs, hash-based embeddings) and make every

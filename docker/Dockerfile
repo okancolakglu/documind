@@ -13,8 +13,8 @@ ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=0 \
     UV_PROJECT_ENVIRONMENT=/app/.venv
 
-# Set INSTALL_ML=true to include sentence-transformers (torch). Phase 1 uses fake providers, so
-# the default image stays small.
+# Set INSTALL_ML=true to include sentence-transformers and CPU-only torch (real bge-m3
+# embeddings). The default image uses the fake providers and stays small.
 ARG INSTALL_ML=false
 
 WORKDIR /app
@@ -43,12 +43,20 @@ WORKDIR /app
 COPY --from=builder --chown=app:app /app/.venv /app/.venv
 COPY --chown=app:app alembic.ini ./
 COPY --chown=app:app migrations ./migrations
-RUN mkdir -p /app/data/storage && chown -R app:app /app/data
 
 ENV PATH="/app/.venv/bin:${PATH}" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
-    STORAGE_ROOT=/app/data/storage
+    STORAGE_ROOT=/app/data/storage \
+    HF_HOME=/app/.cache/huggingface \
+    TIKTOKEN_CACHE_DIR=/app/.cache/tiktoken
+
+# Fetch the tokenizer's BPE file at build time, so containers never need network access to
+# count tokens. The empty directories are owned by the app user, and named volumes mounted
+# over them inherit that ownership.
+RUN mkdir -p /app/data/storage /app/.cache/huggingface /app/.cache/tiktoken \
+    && python -c "import tiktoken; tiktoken.get_encoding('cl100k_base')" \
+    && chown -R app:app /app/data /app/.cache
 
 USER app
 EXPOSE 8000

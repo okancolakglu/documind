@@ -21,8 +21,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from documind.core.logging import get_logger
 from documind.repositories.health import (
-    check_pgvector,
+    MIN_PGVECTOR_VERSION,
     current_schema_revisions,
+    meets_min_version,
+    pgvector_version,
     ping_postgres,
 )
 
@@ -109,6 +111,26 @@ def evaluate_schema_revision(expected: str, found: tuple[str, ...] | None) -> Ch
     return details
 
 
+def evaluate_pgvector_version(version: str | None) -> CheckDetails:
+    """pgvector must be installed and >= 0.8: Phase 3 needs hnsw.iterative_scan (ADR-0004)."""
+    required = ">=" + ".".join(map(str, MIN_PGVECTOR_VERSION))
+    details = {"version": version, "required": required}
+    if version is None:
+        raise ReadinessCheckError("pgvector extension is not installed", details)
+    if not meets_min_version(version, MIN_PGVECTOR_VERSION):
+        raise ReadinessCheckError("pgvector is too old", details)
+    return details
+
+
+async def verify_schema_revision(
+    session_factory: async_sessionmaker[AsyncSession], expected: str
+) -> CheckDetails:
+    """Shared by /ready and the worker's startup check (ADR-0009)."""
+    async with session_factory() as session:
+        found = await current_schema_revisions(session)
+    return evaluate_schema_revision(expected, found)
+
+
 def default_checks(
     session_factory: async_sessionmaker[AsyncSession],
     redis: Redis,
@@ -122,12 +144,10 @@ def default_checks(
 
     async def pgvector() -> CheckDetails:
         async with session_factory() as session:
-            return {"version": await check_pgvector(session)}
+            return evaluate_pgvector_version(await pgvector_version(session))
 
     async def schema() -> CheckDetails:
-        async with session_factory() as session:
-            found = await current_schema_revisions(session)
-        return evaluate_schema_revision(expected_schema_revision, found)
+        return await verify_schema_revision(session_factory, expected_schema_revision)
 
     async def redis_ping() -> None:
         await redis.ping()

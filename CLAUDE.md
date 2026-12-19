@@ -133,15 +133,17 @@ Full details: [docs/architecture.md](docs/architecture.md) and the ADRs.
 
 | ADR | Decision |
 |---|---|
-| [0001](docs/adr/0001-postgres-ingestion-queue.md) | Ingestion queue = Postgres `ingestion_jobs` + `FOR UPDATE SKIP LOCKED` worker, document + job in one transaction, lease, exponential backoff |
-| [0002](docs/adr/0002-atomic-chunk-swap.md) | Embeddings computed outside the transaction, then one short transaction swaps chunks, sets READY, bumps `corpus_version` |
+| [0001](docs/adr/0001-postgres-ingestion-queue.md) | Ingestion queue = Postgres `ingestion_jobs` + `FOR UPDATE SKIP LOCKED` worker, document + job in one transaction, lease + heartbeat, separate reclaim with poison pill, `locked_by` fencing, exponential backoff with jitter |
+| [0002](docs/adr/0002-atomic-chunk-swap.md) | Embeddings computed outside the transaction, then one short transaction (document locked first, job fenced, stale-sha guard) swaps chunks, sets READY, bumps `corpus_version` |
 | [0003](docs/adr/0003-structure-aware-chunking.md) | Structure-aware recursive chunking (~450 tokens, ~15% overlap) with contextual chunk headers |
 | [0004](docs/adr/0004-hybrid-retrieval-rrf-rerank.md) | Vector top-50 + lexical top-50 concurrently on two sessions, RRF k=60, top-30 rerank, top-5 |
 | [0005](docs/adr/0005-hallucination-defense-and-guardrails.md) | Evidence gate, `answerable` flag, citation verification; input/output guardrails, delimited context |
 | [0006](docs/adr/0006-generational-semantic-cache.md) | L1 exact + L2 semantic cache with generational keys (collection, corpus_version, prompt_version) |
 | [0007](docs/adr/0007-provider-agnostic-ports.md) | Protocol ports with vendor-native structured output; no LiteLLM/LangChain |
 | [0008](docs/adr/0008-observability-and-evaluation.md) | structlog + `query_logs` stage timings/cost; ablation eval A/B/C with a deterministic retrieval gate in CI |
-| [0009](docs/adr/0009-readiness-checks-schema-version.md) | `/ready` also checks that `alembic_version` equals the code's Alembic head; mismatch or missing → 503 |
+| [0009](docs/adr/0009-readiness-checks-schema-version.md) | `/ready` also checks that `alembic_version` equals the code's Alembic head; mismatch or missing → 503. The worker runs the same check at startup and exits 1 on mismatch |
+| [0010](docs/adr/0010-upload-validation-and-streaming.md) | Uploads streamed through python-multipart: size enforced while reading (reverse proxy = 1st line, app = 2nd), magic bytes + extension + MIME must agree, NFC file names; same bytes → existing doc 200, same name → new version |
+| [0011](docs/adr/0011-turkish-case-folding.md) | Lexical text is case-folded in the app (`fold_case`, Turkish I/ı İ/i rules) into `search_text`; `tsv` is built from it and queries use the same fold. Measured: Postgres maps "IŞIK" → "işik" |
 
 ---
 
@@ -155,6 +157,11 @@ uv run mypy src                        # strict type check
 uv run lint-imports                    # architecture contracts
 uv run pytest -m "not integration"     # unit tests (no Docker)
 uv run pytest -m integration           # integration tests (testcontainers: Postgres, Redis)
+uv run python scripts/download_corpus.py   # public PDFs into data/corpus/ (not committed)
+uv run pytest -m corpus -s             # acceptance run on the real PDFs (skipped if absent)
+uv sync --extra ml                     # sentence-transformers + CPU torch for real bge-m3
+uv run python scripts/ingest_local.py --collection c --ts-config turkish FILE...  # timings
+python -m documind.workers.ingestion_worker   # the ingestion worker (compose service "worker")
 docker compose up --build              # full stack: api, worker, postgres, redis, ui
 uv run alembic upgrade head            # apply DB migrations
 uv run alembic upgrade head --sql      # render the migration DDL for review (no DB needed)
@@ -183,7 +190,7 @@ uv run alembic upgrade head --sql      # render the migration DDL for review (no
 ## 6. Roadmap
 
 - [x] **Phase 1: Foundation** — uv project, settings/logging/errors, app factory + lifespan, health endpoint, Docker Compose (Postgres+pgvector, Redis), Alembic with the full schema, domain entities + ports, fake providers, CI (ruff, mypy, import-linter, unit tests).
-- [ ] **Phase 2: Ingestion** — collections/documents API, file storage, parsers, structure-aware chunker, Postgres job queue worker (SKIP LOCKED, lease, backoff), embeddings, atomic chunk swap.
+- [x] **Phase 2: Ingestion** — collections/documents API, file storage, parsers, structure-aware chunker, Postgres job queue worker (SKIP LOCKED, lease, backoff), embeddings, atomic chunk swap.
 - [ ] **Phase 3: Retrieval + eval dataset** — vector, lexical, RRF fusion, cross-encoder rerank, retrieval modes A/B/C, eval corpus + `qa_v1.jsonl`, Hit@k/MRR/nDCG, retrieval baseline and CI gate.
 - [ ] **Phase 4: Generation + Guardrails** — prompt builder, LLM providers with native structured output, evidence gate, `answerable` flag, citation verifier, input/output guards, query endpoint.
 - [ ] **Phase 5: Cache + Observability** — L1 exact + L2 semantic cache with generational invalidation, rate limiting, request_id/structured logs, `query_logs` stage timings, token and cost accounting, P95/hit-rate SQL.

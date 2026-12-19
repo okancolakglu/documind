@@ -8,13 +8,14 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
+import anyio.to_thread
 from fastapi import FastAPI
 
 from documind import __version__
 from documind.api.container import AppContainer
 from documind.api.errors import register_exception_handlers
 from documind.api.middleware import RequestContextMiddleware
-from documind.api.routers import health
+from documind.api.routers import collections, documents, health
 from documind.core.config import Settings, get_settings
 from documind.core.logging import configure_logging, get_logger
 from documind.db.migrations import read_head_revision
@@ -29,6 +30,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     settings: Settings = app.state.settings
     # Read before anything is opened: a missing or branched migration set fails startup.
     expected_revision = read_head_revision(settings.alembic_config)
+    # Building providers may load a model from disk (sentence-transformers): keep it off the
+    # event loop.
+    providers = await anyio.to_thread.run_sync(build_providers, settings)
     engine = create_engine(settings)
     redis = create_redis(settings)
     app.state.container = AppContainer(
@@ -36,7 +40,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         engine=engine,
         session_factory=create_session_factory(engine),
         redis=redis,
-        providers=build_providers(settings),
+        providers=providers,
         expected_schema_revision=expected_revision,
     )
     logger.info(
@@ -48,6 +52,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        await providers.aclose()
         await redis.aclose()
         await engine.dispose()
         logger.info("shutdown")
@@ -62,4 +67,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     register_exception_handlers(app)
     app.add_middleware(RequestContextMiddleware)
     app.include_router(health.router)
+    app.include_router(collections.router)
+    app.include_router(documents.router)
     return app

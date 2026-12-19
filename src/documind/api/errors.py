@@ -15,7 +15,9 @@ from documind.core.errors import (
     DocuMindError,
     InvalidInputError,
     NotFoundError,
+    PayloadTooLargeError,
     ProviderError,
+    UnsupportedMediaTypeError,
 )
 from documind.schemas.errors import ErrorDetail, ErrorEnvelope
 
@@ -23,6 +25,8 @@ from documind.schemas.errors import ErrorDetail, ErrorEnvelope
 _STATUS_BY_ERROR: tuple[tuple[type[DocuMindError], int], ...] = (
     (NotFoundError, 404),
     (ConflictError, 409),
+    (UnsupportedMediaTypeError, 415),
+    (PayloadTooLargeError, 413),
     (InvalidInputError, 422),
     (DependencyUnavailableError, 503),
     (ProviderError, 502),

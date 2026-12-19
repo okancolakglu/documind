@@ -16,6 +16,9 @@ from documind.api.container import AppContainer
 from documind.core.config import Settings
 from documind.core.errors import DependencyUnavailableError
 from documind.providers.factory import Providers
+from documind.services.collections import CollectionService
+from documind.services.documents import DocumentService
+from documind.services.ingestion.upload import UploadService
 from documind.services.readiness import ReadinessService, default_checks
 
 
@@ -57,3 +60,24 @@ def get_readiness_service(container: ContainerDep, settings: SettingsDep) -> Rea
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 ProvidersDep = Annotated[Providers, Depends(get_providers)]
 ReadinessServiceDep = Annotated[ReadinessService, Depends(get_readiness_service)]
+
+
+def get_collection_service(container: ContainerDep) -> CollectionService:
+    return CollectionService(container.session_factory)
+
+
+def get_document_service(container: ContainerDep) -> DocumentService:
+    return DocumentService(container.session_factory, container.providers.storage)
+
+
+def get_upload_service(container: ContainerDep, settings: SettingsDep) -> UploadService:
+    return UploadService(
+        container.session_factory,
+        container.providers.storage,
+        max_attempts=settings.job_max_attempts,
+    )
+
+
+CollectionServiceDep = Annotated[CollectionService, Depends(get_collection_service)]
+DocumentServiceDep = Annotated[DocumentService, Depends(get_document_service)]
+UploadServiceDep = Annotated[UploadService, Depends(get_upload_service)]

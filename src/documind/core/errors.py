@@ -53,3 +53,33 @@ class LLMSchemaError(ProviderError):
     """The LLM output did not validate against the requested schema."""
 
     code = "llm_schema_invalid"
+
+
+class UnsupportedMediaTypeError(InvalidInputError):
+    """The upload is not an accepted type, or its extension, MIME type and content disagree."""
+
+    code = "unsupported_media_type"
+
+
+class PayloadTooLargeError(InvalidInputError):
+    code = "payload_too_large"
+
+
+class EmbeddingDimensionError(ProviderError):
+    """An embedding model produced vectors of a different size than EMBEDDING_DIM."""
+
+    code = "embedding_dimension_mismatch"
+
+
+class PermanentIngestionError(DocuMindError):
+    """An ingestion failure that retrying cannot fix (corrupt, encrypted or text-less file)."""
+
+    code = "ingestion_failed"
+
+
+class LeaseLostError(DocuMindError):
+    """This worker no longer owns the job (lease expired and reclaimed, or the job was deleted).
+
+    Its results must be discarded (fencing, ADR-0001)."""
+
+    code = "lease_lost"

@@ -8,6 +8,7 @@ member names; signatures are verified statically by mypy.
 from __future__ import annotations
 
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any, Protocol, Self, runtime_checkable
 
 from documind.domain.entities import ChatMessage, LLMResult
@@ -71,6 +72,24 @@ class FileStorage(Protocol):
         """Store ``data`` under ``key`` and return its storage URI."""
         ...
 
+    async def put_file(self, key: str, source: Path) -> str:
+        """Move the file at ``source`` into storage under ``key`` and return its URI.
+
+        Used for uploads, so a large file is never held in memory. ``source`` is consumed.
+        """
+        ...
+
     async def get(self, uri: str) -> bytes: ...
 
     async def delete(self, uri: str) -> None: ...
+
+
+@runtime_checkable
+class TokenCounter(Protocol):
+    """Counts tokens for chunk sizing. An approximation of the embedding model's tokenizer
+    (ADR-0003)."""
+
+    @property
+    def name(self) -> str: ...
+
+    def count(self, text: str) -> int: ...

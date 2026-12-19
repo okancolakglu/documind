@@ -7,6 +7,10 @@ x-app: &app
   build:
     context: .
     dockerfile: docker/Dockerfile
+    args:
+      # INSTALL_ML=true EMBEDDING_PROVIDER=sentence_transformers docker compose up --build
+      # runs real bge-m3 embeddings (CPU torch; the model is cached in the hf_cache volume).
+      INSTALL_ML: ${INSTALL_ML:-false}
   image: documind:local
   env_file:
     - path: .env
@@ -14,6 +18,7 @@ x-app: &app
   environment:
     DATABASE_URL: postgresql+asyncpg://documind:documind@postgres:5432/documind
     REDIS_URL: redis://redis:6379/0
+    EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-fake}
 
 services:
   postgres:
@@ -47,6 +52,8 @@ services:
     <<: *app
     command: ["alembic", "upgrade", "head"]
     restart: "no"
+    healthcheck:
+      disable: true
     depends_on:
       postgres:
         condition: service_healthy
@@ -57,12 +64,31 @@ services:
       - "${API_HOST_PORT:-8000}:8000"
     volumes:
       - api_storage:/app/data/storage
+      - hf_cache:/app/.cache/huggingface
     depends_on:
       migrate:
         condition: service_completed_successfully
       postgres:
         condition: service_healthy
       redis:
+        condition: service_healthy
+
+  # Ingestion queue consumer (ADR-0001). Scale with: docker compose up --scale worker=3
+  worker:
+    <<: *app
+    command: ["python", "-m", "documind.workers.ingestion_worker"]
+    restart: unless-stopped
+    # SIGTERM lets the current job finish; a job longer than this is reclaimed by lease.
+    stop_grace_period: 60s
+    healthcheck:
+      disable: true  # no HTTP server; liveness is the job lease (JOB_LEASE_SECONDS)
+    volumes:
+      - api_storage:/app/data/storage  # shared with the api: uploads are read from here
+      - hf_cache:/app/.cache/huggingface
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      postgres:
         condition: service_healthy
 
   # Optional local LLM: docker compose --profile ollama up
@@ -77,4 +103,5 @@ services:
 volumes:
   postgres_data:
   api_storage:
+  hf_cache:
   ollama_models:

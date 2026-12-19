@@ -110,19 +110,40 @@ flowchart LR
 ## 4. Ingestion
 
 See [ADR-0001](adr/0001-postgres-ingestion-queue.md), [ADR-0002](adr/0002-atomic-chunk-swap.md),
-[ADR-0003](adr/0003-structure-aware-chunking.md).
+[ADR-0003](adr/0003-structure-aware-chunking.md), [ADR-0010](adr/0010-upload-validation-and-streaming.md),
+[ADR-0011](adr/0011-turkish-case-folding.md).
 
-- Upload computes `content_sha256`; `UNIQUE(collection_id, content_sha256)` makes uploads
-  idempotent (a duplicate returns the existing document).
-- The file is written to `FileStorage` under a content-addressed key **before** the transaction;
-  the `documents` row and the `ingestion_jobs` row are then written in **one transaction**
-  (outbox pattern: no dual write between DB and queue).
-- A separate worker process claims jobs with `SELECT … FOR UPDATE SKIP LOCKED`. `locked_at` acts as
-  a **lease**: a `RUNNING` job whose lease has expired is reclaimed by another worker.
-- Retries use exponential backoff via `run_after`; after `max_attempts` the job is `FAILED` and
-  the document is `FAILED` with `error_message`.
-- Embeddings are computed **outside** any transaction; then one short transaction deletes old
-  chunks, inserts new ones, marks the document `READY` and increments
+**Endpoints (Phase 2)**
+
+| Method and path | Result |
+|---|---|
+| `POST /v1/collections` `{name, ts_config}` | 201 collection; 409 if the name exists |
+| `GET /v1/collections?limit&cursor` | keyset page `{items, next_cursor}` |
+| `POST /v1/collections/{id}/documents` (multipart `file`) | 202 `{document_id, status, new_version}` for a new document or version; 200 for identical content; 413 / 415 / 404 |
+| `GET /v1/collections/{id}/documents?limit&cursor` | keyset page on `(created_at, id)` with an opaque cursor |
+| `GET /v1/documents/{id}` | the document with `latest_job` |
+| `DELETE /v1/documents/{id}` | 204; chunks and jobs cascade, `corpus_version` + 1 |
+
+- The upload body is **streamed**: size-limited while reading (`MAX_UPLOAD_MB`, behind the
+  reverse-proxy limit), written to a temporary file, and hashed while streaming. Its type is
+  checked by magic bytes, extension and MIME together (ADR-0010).
+- `UNIQUE(collection_id, content_sha256)` makes uploads idempotent: identical bytes return the
+  existing document, even under another file name. `UNIQUE(collection_id, filename)` turns the
+  same name with new content into a **new version** of the same document. File names are
+  normalised to NFC.
+- The file is moved into `FileStorage` under a content-addressed key **before** the
+  transaction. The `documents` row and the `ingestion_jobs` row are then written in **one
+  transaction** (outbox pattern: no dual write between the DB and a queue).
+- A separate worker process claims jobs with `SELECT … FOR UPDATE SKIP LOCKED`. `locked_at` is a
+  **lease** renewed by a heartbeat. A separate reclaim step returns expired `RUNNING` jobs to
+  `QUEUED`, or marks them `FAILED` once attempts are exhausted (poison pill). Every worker write
+  is **fenced** on `locked_by`.
+- Retries use exponential backoff with jitter via `run_after`. After `max_attempts` the job is
+  `FAILED`, and a document on first ingestion is `FAILED` with `error_message`. Permanent errors
+  (corrupt, encrypted or scanned PDF) fail at once.
+- Embeddings are computed **outside** any transaction. Then one short transaction locks the
+  document, fences the job, checks the content hash is still current, deletes the old chunks,
+  inserts the new ones (with app-folded `search_text`), marks the document `READY` and increments
   `collections.corpus_version`.
 - Document status: `PENDING → PROCESSING → READY | FAILED`.
   Job status: `QUEUED → RUNNING → SUCCEEDED | FAILED` (a retryable failure returns the job to
@@ -177,20 +198,24 @@ sequenceDiagram
     A-->>C: 202 Accepted with document id
 
     loop poll every few seconds
-        W->>P: claim job FOR UPDATE SKIP LOCKED where QUEUED and run_after due or lease expired
+        W->>P: reclaim RUNNING jobs with expired lease - QUEUED or FAILED when attempts are exhausted
+        W->>P: claim one QUEUED due job FOR UPDATE SKIP LOCKED - attempts plus 1
         P-->>W: job row
-        W->>P: set job RUNNING with locked_by and locked_at - set document PROCESSING
+        W->>P: set job RUNNING with locked_by and locked_at - set PENDING document PROCESSING
     end
 
     W->>S: read file
     W->>W: parse and structure-aware chunk
     W->>E: embed chunk texts with contextual headers - no open transaction
     E-->>W: vectors
+    Note over W,P: heartbeat renews locked_at while the worker runs
 
     alt success
-        W->>P: BEGIN - delete old chunks - insert new chunks - document READY - corpus_version plus 1 - job SUCCEEDED - COMMIT
+        W->>P: BEGIN - lock document - job SUCCEEDED only if locked_by is me - check sha unchanged - delete old chunks - insert new chunks - document READY - corpus_version plus 1 - COMMIT
+    else lease lost - fenced update matched no row
+        W->>P: ROLLBACK - nothing written
     else retryable error and attempts below max
-        W->>P: attempts plus 1 - job QUEUED - run_after now plus exponential backoff - last_error
+        W->>P: job QUEUED - run_after now plus backoff with jitter - last_error
     else attempts exhausted
         W->>P: job FAILED - document FAILED with error_message
     end
@@ -363,6 +388,8 @@ erDiagram
         text embedding_model
         vector embedding
         regconfig ts_config
+        text search_section
+        text search_text
         tsvector tsv
         jsonb metadata
     }
@@ -405,8 +432,9 @@ erDiagram
 column type. Changing the embedding model with a different dimension requires a new migration and
 a re-index.
 
-This DDL is the logical schema. The authoritative DDL is the hand-written migration
-`migrations/versions/0001_initial_schema.py`. It also names every primary key, foreign key and
+This DDL is the logical schema at the head revision. The authoritative DDL is the hand-written
+migrations: `migrations/versions/0001_initial_schema.py` and `0002_ingestion_search_text.py`
+(unique file name, keyset index, app-folded search columns). It also names every primary key, foreign key and
 unique constraint explicitly (`pk_<table>`, `fk_<table>_<column>_<referred>`, `uq_...`), following
 the ORM naming convention. An integration drift test keeps the ORM and the migration in sync.
 
@@ -444,9 +472,11 @@ CREATE TABLE documents (
     created_at      timestamptz     NOT NULL DEFAULT now(),
     updated_at      timestamptz     NOT NULL DEFAULT now(),
     processed_at    timestamptz,
-    CONSTRAINT uq_documents_collection_sha UNIQUE (collection_id, content_sha256)
+    CONSTRAINT uq_documents_collection_sha UNIQUE (collection_id, content_sha256),
+    CONSTRAINT uq_documents_collection_filename UNIQUE (collection_id, filename)  -- 0002: same name = new version
 );
 CREATE INDEX ix_documents_collection_status ON documents (collection_id, status);
+CREATE INDEX ix_documents_collection_created ON documents (collection_id, created_at, id);  -- 0002: keyset pagination
 
 -- Ingestion jobs (Postgres-backed queue) -----------------------------------
 CREATE TABLE ingestion_jobs (
@@ -478,9 +508,11 @@ CREATE TABLE chunks (
     embedding_model text        NOT NULL,
     embedding       vector(1024) NOT NULL,                   -- vector(EMBEDDING_DIM)
     ts_config       regconfig   NOT NULL,                    -- copied from the collection at swap time
+    search_section  text,                                    -- 0002: fold_case(section_path), ADR-0011
+    search_text     text        NOT NULL,                    -- 0002: fold_case(content), ADR-0011
     tsv             tsvector GENERATED ALWAYS AS (
-                        setweight(to_tsvector(ts_config, coalesce(section_path, '')), 'A') ||
-                        setweight(to_tsvector(ts_config, content), 'B')
+                        setweight(to_tsvector(ts_config, coalesce(search_section, '')), 'A') ||
+                        setweight(to_tsvector(ts_config, search_text), 'B')
                     ) STORED,
     metadata        jsonb       NOT NULL DEFAULT '{}'::jsonb,
     CONSTRAINT uq_chunks_document_index UNIQUE (document_id, chunk_index),
@@ -538,8 +570,11 @@ CREATE TABLE eval_runs (
 - `chunks` contains **only chunks of READY documents** (ADR-0002), so the hot path needs no JOIN
   on `documents.status`.
 - `to_tsvector(regconfig, text)` is immutable, which is what allows the generated `tsv` column to
-  use the per-row `ts_config`. The lexical query uses the same config:
-  `tsv @@ websearch_to_tsquery(:ts_config, :q)` ranked by `ts_rank_cd`.
+  use the per-row `ts_config`. The lexical query uses the same config, and folds the query with
+  the same `fold_case` as the indexed text (ADR-0011):
+  `tsv @@ websearch_to_tsquery(:ts_config, fold_case(:q))` ranked by `ts_rank_cd`. Postgres'
+  own lower-casing follows the database locale and maps "IŞIK" to "işik", so it cannot be
+  relied on for Turkish.
 - Example reporting queries:
 
 ```sql

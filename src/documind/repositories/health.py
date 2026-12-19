@@ -5,8 +5,6 @@ from __future__ import annotations
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from documind.core.errors import DependencyUnavailableError
-
 # hnsw.iterative_scan (filtered vector search, ADR-0004) needs pgvector 0.8.
 MIN_PGVECTOR_VERSION = (0, 8)
 
@@ -15,18 +13,12 @@ async def ping_postgres(session: AsyncSession) -> None:
     await session.execute(text("SELECT 1"))
 
 
-async def check_pgvector(session: AsyncSession) -> str:
-    """Return the installed pgvector version, or raise if it is missing or too old."""
+async def pgvector_version(session: AsyncSession) -> str | None:
+    """Installed pgvector version, or None if the extension is missing."""
     version = await session.scalar(
         text("SELECT extversion FROM pg_extension WHERE extname = 'vector'")
     )
-    if version is None:
-        msg = "pgvector extension is not installed (run the migrations)"
-        raise DependencyUnavailableError(msg)
-    if parse_version(str(version)) < MIN_PGVECTOR_VERSION:
-        msg = f"pgvector {version} is too old; >= 0.8 is required"
-        raise DependencyUnavailableError(msg)
-    return str(version)
+    return None if version is None else str(version)
 
 
 async def current_schema_revisions(session: AsyncSession) -> tuple[str, ...] | None:
@@ -48,3 +40,10 @@ def parse_version(version: str) -> tuple[int, ...]:
         digits = "".join(ch for ch in piece if ch.isdigit())
         parts.append(int(digits) if digits else 0)
     return tuple(parts)
+
+
+def meets_min_version(version: str, minimum: tuple[int, ...]) -> bool:
+    """Pure comparison: "0.10.1" >= (0, 8) is True, "0.7.4" >= (0, 8) is False."""
+    parsed = parse_version(version)
+    width = max(len(parsed), len(minimum))
+    return parsed + (0,) * (width - len(parsed)) >= minimum + (0,) * (width - len(minimum))

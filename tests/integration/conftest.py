@@ -121,3 +121,33 @@ def migrated_database_url(postgres: PostgresInfo) -> str:
     url = postgres.url(name)
     command.upgrade(alembic_config(url), "head")
     return url
+
+
+@pytest.fixture(scope="session")
+def template_database(postgres: PostgresInfo) -> str:
+    """A database migrated to head once, cloned per test with CREATE DATABASE ... TEMPLATE.
+
+    Queue tests need a database of their own: a claim takes *any* due job, so a shared
+    database would let tests steal each other's jobs.
+    """
+    name = f"template_{uuid.uuid4().hex[:12]}"
+    asyncio.run(_create_database(postgres.url(), name))
+    command.upgrade(alembic_config(postgres.url(name)), "head")
+    return name
+
+
+async def _clone_database(admin_url: str, template: str, name: str) -> None:
+    engine = create_async_engine(admin_url, isolation_level="AUTOCOMMIT")
+    try:
+        async with engine.connect() as conn:
+            await conn.execute(text(f'CREATE DATABASE "{name}" TEMPLATE "{template}"'))
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+async def isolated_database_url(postgres: PostgresInfo, template_database: str) -> str:
+    """A migrated database unique to one test."""
+    name = f"test_{uuid.uuid4().hex[:12]}"
+    await _clone_database(postgres.url(), template_database, name)
+    return postgres.url(name)

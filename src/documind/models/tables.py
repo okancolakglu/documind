@@ -47,9 +47,10 @@ from documind.models.base import Base, cache_status_enum, document_status_enum, 
 # a new migration and a re-index (docs/architecture.md section 7.2).
 EMBEDDING_DIM = get_settings().embedding_dim
 
+# Built from the application-folded columns (migration 0002, ADR-0011).
 TSV_EXPRESSION = (
-    "setweight(to_tsvector(ts_config, coalesce(section_path, '')), 'A') || "
-    "setweight(to_tsvector(ts_config, content), 'B')"
+    "setweight(to_tsvector(ts_config, coalesce(search_section, '')), 'A') || "
+    "setweight(to_tsvector(ts_config, search_text), 'B')"
 )
 
 
@@ -77,7 +78,9 @@ class Document(Base):
     __tablename__ = "documents"
     __table_args__ = (
         UniqueConstraint("collection_id", "content_sha256", name="uq_documents_collection_sha"),
+        UniqueConstraint("collection_id", "filename", name="uq_documents_collection_filename"),
         Index("ix_documents_collection_status", "collection_id", "status"),
+        Index("ix_documents_collection_created", "collection_id", "created_at", "id"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -157,6 +160,9 @@ class Chunk(Base):
     embedding_model: Mapped[str] = mapped_column(Text)
     embedding: Mapped[list[float]] = mapped_column(Vector(EMBEDDING_DIM))
     ts_config: Mapped[str] = mapped_column(REGCONFIG)
+    # fold_case() of section_path / content, written by the application (ADR-0011).
+    search_section: Mapped[str | None] = mapped_column(Text)
+    search_text: Mapped[str] = mapped_column(Text)
     tsv: Mapped[str] = mapped_column(TSVECTOR, Computed(TSV_EXPRESSION, persisted=True))
     # `metadata` is reserved by SQLAlchemy's declarative API, hence the attribute name.
     metadata_: Mapped[dict[str, Any]] = mapped_column(

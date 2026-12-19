@@ -18,10 +18,22 @@ dependencies = [
     "httpx>=0.28",
     "python-multipart>=0.0.18",
     "anyio>=4.6",
+    "pymupdf>=1.25",
+    "tiktoken>=0.8",
 ]
 
 [project.optional-dependencies]
-ml = ["sentence-transformers>=3.3"]
+# Local embedding / reranking models. Torch comes from the CPU-only index (below): the CUDA
+# build from PyPI is ~2.5 GB larger and the containers run on CPU.
+ml = ["sentence-transformers>=3.3", "torch>=2.5"]
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true  # only torch is resolved from here; everything else from PyPI
 
 [dependency-groups]
 dev = [
@@ -32,6 +44,7 @@ dev = [
     "mypy>=1.13",
     "import-linter>=2.1",
     "testcontainers[postgres,redis]>=4.8",
+    "pymupdf-fonts>=1.0.5",
 ]
 
 [build-system]
@@ -82,7 +95,7 @@ warn_unreachable = true
 
 [[tool.mypy.overrides]]
 # These libraries ship without type information.
-module = ["pgvector.*", "asyncpg.*", "testcontainers.*"]
+module = ["pgvector.*", "asyncpg.*", "testcontainers.*", "sentence_transformers.*", "pymupdf.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
@@ -98,6 +111,7 @@ asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra --strict-markers"
 markers = [
     "integration: needs Docker (testcontainers: Postgres + pgvector, Redis)",
+    "corpus: needs the public PDFs from scripts/download_corpus.py (skipped if absent)",
 ]
 
 [tool.coverage.run]
@@ -179,5 +193,6 @@ forbidden_modules = [
     "documind.providers.embeddings",
     "documind.providers.reranker",
     "documind.providers.storage",
+    "documind.providers.tokenizers",
 ]
 allow_indirect_imports = true

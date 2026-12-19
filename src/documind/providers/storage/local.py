@@ -9,6 +9,7 @@ root after following symlinks.
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 from pathlib import Path, PurePosixPath
 
@@ -31,6 +32,12 @@ class LocalFileStorage:
         normalized = _normalize_key(key)
         path = self._resolve(normalized)
         await anyio.to_thread.run_sync(_atomic_write, path, data)
+        return f"{SCHEME}{normalized}"
+
+    async def put_file(self, key: str, source: Path) -> str:
+        normalized = _normalize_key(key)
+        path = self._resolve(normalized)
+        await anyio.to_thread.run_sync(_move_into_place, source, path)
         return f"{SCHEME}{normalized}"
 
     async def get(self, uri: str) -> bytes:
@@ -84,3 +91,21 @@ def _atomic_write(path: Path, data: bytes) -> None:
     except BaseException:
         Path(tmp_name).unlink(missing_ok=True)
         raise
+
+
+def _move_into_place(source: Path, path: Path) -> None:
+    """Rename when on the same filesystem (atomic). Otherwise copy to a temporary file next to
+    the target and rename that."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.replace(source, path)
+    except OSError:
+        fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".tmp-")
+        try:
+            with os.fdopen(fd, "wb") as out, source.open("rb") as src:
+                shutil.copyfileobj(src, out, length=1024 * 1024)
+            os.replace(tmp_name, path)
+        except BaseException:
+            Path(tmp_name).unlink(missing_ok=True)
+            raise
+        source.unlink(missing_ok=True)
