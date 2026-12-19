@@ -405,9 +405,14 @@ erDiagram
 column type. Changing the embedding model with a different dimension requires a new migration and
 a re-index.
 
+This DDL is the logical schema. The authoritative DDL is the hand-written migration
+`migrations/versions/0001_initial_schema.py`. It also names every primary key, foreign key and
+unique constraint explicitly (`pk_<table>`, `fk_<table>_<column>_<referred>`, `uq_...`), following
+the ORM naming convention. An integration drift test keeps the ORM and the migration in sync.
+
 ```sql
 CREATE EXTENSION IF NOT EXISTS vector;      -- pgvector >= 0.8
-CREATE EXTENSION IF NOT EXISTS pgcrypto;    -- gen_random_uuid()
+-- gen_random_uuid() is built into PostgreSQL 13+; no pgcrypto needed.
 
 -- Enums --------------------------------------------------------------------
 CREATE TYPE document_status AS ENUM ('PENDING', 'PROCESSING', 'READY', 'FAILED');
@@ -577,12 +582,12 @@ Lookup (DIALECT 2): a KNN 1 query pre-filtered by the three tags. RediSearch ret
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `BAAI/bge-m3` / `1024` | embeddings, migration |
 | `RERANKER_MODEL` | `BAAI/bge-reranker-v2-m3` | reranker |
 | `LLM_PROVIDER` / `LLM_MODEL` | `ollama` in dev | generation |
-| `JUDGE_PROVIDER` / `JUDGE_MODEL` | must differ from generator | evals |
+| `JUDGE_PROVIDER` / `JUDGE_MODEL` | must differ from generator; added in Phase 6 | evals |
 | `VECTOR_TOP_K` / `LEXICAL_TOP_K` | 50 / 50 | retrieval |
-| `RRF_K` / `RERANK_CANDIDATES` / `FINAL_TOP_K` | 60 / 30 / 5 | retrieval |
+| `RRF_K` / `FUSION_TOP_K` / `RERANK_TOP_K` | 60 / 30 / 5; `RERANK_TOP_K <= FUSION_TOP_K` | retrieval |
 | `RERANK_CONCURRENCY` | small integer, semaphore size | reranker |
 | `EVIDENCE_THRESHOLD` | 0.3, on the sigmoid of the rerank logit, provisional until the Phase 4 calibration | evidence gate |
-| `CITATION_MIN_PARTIAL_RATIO` | 90 | citation verifier |
+| `CITATION_MIN_RATIO` | 90, the rapidfuzz `partial_ratio` threshold | citation verifier |
 | `SEMANTIC_CACHE_MIN_SIMILARITY` | 0.95 | L2 cache |
 | `CACHE_TTL_SECONDS` | 86400 | L1/L2 cache |
 | `CHUNK_TARGET_TOKENS` / `CHUNK_OVERLAP_RATIO` | 450 / 0.15 | chunker |

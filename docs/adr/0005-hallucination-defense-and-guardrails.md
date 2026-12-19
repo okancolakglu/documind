@@ -52,6 +52,7 @@ class Citation(BaseModel):
     source_id: Literal["S1", "S2", "S3", "S4", "S5"]
     quote: str
 
+
 class GeneratedAnswer(BaseModel):
     answerable: bool
     answer: str

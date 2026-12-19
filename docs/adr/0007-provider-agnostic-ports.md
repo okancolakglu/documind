@@ -16,32 +16,63 @@ per call. Business logic must not depend on any vendor SDK.
 Define Protocols in `domain/ports.py` (pure Python, no framework imports):
 
 ```python
-class LLMResult(Generic[T]):        # frozen dataclass
-    value: T
-    model: str
+@dataclass(frozen=True, slots=True)
+class TokenUsage:
     prompt_tokens: int
     completion_tokens: int
+
+
+@dataclass(frozen=True, slots=True)
+class LLMResult[T]:
+    value: T
+    model: str
+    usage: TokenUsage
     latency_ms: float
 
+
+class SchemaModel(Protocol):  # satisfied structurally by Pydantic models
+    @classmethod
+    def model_validate_json(cls, json_data: str, /) -> Self: ...
+    @classmethod
+    def model_json_schema(cls) -> dict[str, Any]: ...
+
+
+@runtime_checkable
 class LLMProvider(Protocol):
-    async def generate_structured(
-        self, messages: Sequence[Message], schema: type[T]
+    @property
+    def model_name(self) -> str: ...
+    async def generate_structured[T: SchemaModel](
+        self, messages: Sequence[ChatMessage], schema: type[T]
     ) -> LLMResult[T]: ...
 
+
+@runtime_checkable
 class EmbeddingProvider(Protocol):
-    model_name: str
-    dim: int
+    @property
+    def model_name(self) -> str: ...
+    @property
+    def dim(self) -> int: ...
     async def embed_documents(self, texts: Sequence[str]) -> list[list[float]]: ...
     async def embed_query(self, text: str) -> list[float]: ...
 
-class Reranker(Protocol):
-    async def rerank(self, query: str, passages: Sequence[str]) -> list[float]: ...
 
+@runtime_checkable
+class Reranker(Protocol):
+    @property
+    def model_name(self) -> str: ...
+    async def rerank(self, query: str, passages: Sequence[str]) -> list[float]: ...  # logits
+
+
+@runtime_checkable
 class FileStorage(Protocol):
-    async def put(self, key: str, data: bytes) -> str: ...   # returns storage_uri
+    async def put(self, key: str, data: bytes) -> str: ...  # returns storage_uri
     async def get(self, uri: str) -> bytes: ...
     async def delete(self, uri: str) -> None: ...
 ```
+
+`SchemaModel` keeps the domain free of a Pydantic import: any class with these two classmethods
+fits, and Pydantic models fit structurally. `runtime_checkable` lets tests assert conformance with
+`isinstance`. That check only looks at member names; mypy verifies the signatures.
 
 - Each LLM adapter uses its **vendor-native structured output** (OpenAI JSON-schema structured
   outputs, Anthropic tool use / structured outputs, Gemini `response_schema`, Ollama `format`

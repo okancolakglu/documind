@@ -1,0 +1,183 @@
+[project]
+name = "documind"
+version = "0.1.0"
+description = "Hybrid RAG + guardrails + automated evaluation platform for enterprise document analysis"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "asyncpg>=0.30",
+    "alembic>=1.14",
+    "pgvector>=0.3.6",
+    "redis>=5.2",
+    "structlog>=24.4",
+    "httpx>=0.28",
+    "python-multipart>=0.0.18",
+    "anyio>=4.6",
+]
+
+[project.optional-dependencies]
+ml = ["sentence-transformers>=3.3"]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "import-linter>=2.1",
+    "testcontainers[postgres,redis]>=4.8",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/documind"]
+
+# --------------------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "B",        # bugbear
+    "UP",       # pyupgrade
+    "N",        # pep8-naming
+    "SIM",      # simplify
+    "C4",       # comprehensions
+    "RUF",      # ruff-specific
+    "ASYNC",    # async pitfalls
+    "S",        # bandit (security)
+    "PT",       # pytest style
+]
+# The product handles Turkish text, where letters such as dotless "ı" are real content, not
+# look-alike typos.
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S108"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+# --------------------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "src"
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# These libraries ship without type information.
+module = ["pgvector.*", "asyncpg.*", "testcontainers.*"]
+ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# --------------------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra --strict-markers"
+markers = [
+    "integration: needs Docker (testcontainers: Postgres + pgvector, Redis)",
+]
+
+[tool.coverage.run]
+source = ["documind"]
+branch = true
+
+# --------------------------------------------------------------------------- import-linter
+# Architecture contracts from CLAUDE.md, section 3. Enforced in CI with `lint-imports`.
+[tool.importlinter]
+root_packages = ["documind"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Domain is pure: no frameworks, no other DocuMind layers"
+type = "forbidden"
+source_modules = ["documind.domain"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "redis",
+    "asyncpg",
+    "documind.main",
+    "documind.core",
+    "documind.api",
+    "documind.schemas",
+    "documind.models",
+    "documind.db",
+    "documind.repositories",
+    "documind.services",
+    "documind.providers",
+    "documind.workers",
+    "documind.observability",
+]
+
+[[tool.importlinter.contracts]]
+name = "Services do not depend on the web layer or workers"
+type = "forbidden"
+source_modules = ["documind.services"]
+forbidden_modules = ["fastapi", "documind.api", "documind.workers"]
+
+[[tool.importlinter.contracts]]
+name = "Repositories do not depend on services, API, providers or workers"
+type = "forbidden"
+source_modules = ["documind.repositories"]
+forbidden_modules = [
+    "documind.services",
+    "documind.api",
+    "documind.providers",
+    "documind.workers",
+]
+
+[[tool.importlinter.contracts]]
+name = "Providers do not depend on API, services, repositories or workers"
+type = "forbidden"
+source_modules = ["documind.providers"]
+forbidden_modules = [
+    "documind.api",
+    "documind.services",
+    "documind.repositories",
+    "documind.workers",
+]
+
+[[tool.importlinter.contracts]]
+# Concrete adapters are chosen only in providers/factory.py. The chain
+# main -> providers.factory -> providers.llm is legitimate, so only DIRECT
+# imports of adapter packages are forbidden.
+name = "Concrete adapters are imported only by providers.factory"
+type = "forbidden"
+source_modules = [
+    "documind.main",
+    "documind.api",
+    "documind.services",
+    "documind.workers",
+    "documind.repositories",
+    "documind.observability",
+]
+forbidden_modules = [
+    "documind.providers.llm",
+    "documind.providers.embeddings",
+    "documind.providers.reranker",
+    "documind.providers.storage",
+]
+allow_indirect_imports = true

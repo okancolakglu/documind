@@ -1,0 +1,6 @@
+# Normalise line endings: the Docker image and CI run on Linux.
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.pdf binary
+*.docx binary

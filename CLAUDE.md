@@ -156,15 +156,32 @@ uv run pytest -m "not integration"     # unit tests (no Docker)
 uv run pytest -m integration           # integration tests (testcontainers: Postgres, Redis)
 docker compose up --build              # full stack: api, worker, postgres, redis, ui
 uv run alembic upgrade head            # apply DB migrations
+uv run alembic upgrade head --sql      # render the migration DDL for review (no DB needed)
 ```
+
+### Local environment notes
+
+- The repository lives at `C:\dev\documind` (outside OneDrive: syncing thousands of `.venv` files
+  causes locks and slowness). The virtualenv is the default `.venv` inside the project.
+- **Fallback:** if Windows reports a "file name too long" or DLL load error, move the venv to a
+  short path with `UV_PROJECT_ENVIRONMENT=%USERPROFILE%\.venvs\documind`. Phase 1 did not need
+  it: `.venv` in the project works.
+- `.gitattributes` forces LF line endings, because the Docker image and CI run on Linux.
+- Integration tests and `docker compose` need a running Docker daemon. Without one, the
+  integration tests are skipped, not failed.
+- On this machine an older, unrelated compose stack also uses the project name `documind`, and
+  its volumes (`documind_pgdata`, `documind_redisdata`) hold a different schema that also has an
+  Alembic revision `0001`. This stack therefore uses its own volume names (`postgres_data`,
+  `api_storage`). Never delete those older volumes without asking the user.
 
 ---
 
 ## 6. Roadmap
 
-- [ ] **Phase 1: Foundation** — uv project, settings/logging/errors, app factory + lifespan, health endpoint, Docker Compose (Postgres+pgvector, Redis), Alembic with the full schema, domain entities + ports, fake providers, CI (ruff, mypy, import-linter, unit tests).
+- [x] **Phase 1: Foundation** — uv project, settings/logging/errors, app factory + lifespan, health endpoint, Docker Compose (Postgres+pgvector, Redis), Alembic with the full schema, domain entities + ports, fake providers, CI (ruff, mypy, import-linter, unit tests).
 - [ ] **Phase 2: Ingestion** — collections/documents API, file storage, parsers, structure-aware chunker, Postgres job queue worker (SKIP LOCKED, lease, backoff), embeddings, atomic chunk swap.
 - [ ] **Phase 3: Retrieval + eval dataset** — vector, lexical, RRF fusion, cross-encoder rerank, retrieval modes A/B/C, eval corpus + `qa_v1.jsonl`, Hit@k/MRR/nDCG, retrieval baseline and CI gate.
 - [ ] **Phase 4: Generation + Guardrails** — prompt builder, LLM providers with native structured output, evidence gate, `answerable` flag, citation verifier, input/output guards, query endpoint.
 - [ ] **Phase 5: Cache + Observability** — L1 exact + L2 semantic cache with generational invalidation, rate limiting, request_id/structured logs, `query_logs` stage timings, token and cost accounting, P95/hit-rate SQL.
 - [ ] **Phase 6: Eval + UI + Polish** — LLM-judge metrics and abstention accuracy, eval runner reports, nightly workflow, Streamlit UI, README, demo script.
+  - Note: the judge settings (`JUDGE_PROVIDER`, `JUDGE_MODEL`) and the settings validation **judge ≠ generator** are added in this phase. They were deliberately left out of Phase 1.
