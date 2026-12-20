@@ -34,4 +34,6 @@ def create_redis(settings: Settings) -> Redis:
     return Redis.from_url(
         settings.redis_url.get_secret_value(),
         socket_connect_timeout=settings.readiness_timeout_seconds,
+        # Cache and rate-limit calls are on the request path: a hung Redis must fail fast.
+        socket_timeout=settings.redis_socket_timeout_seconds,
     )

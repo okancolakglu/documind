@@ -25,6 +25,7 @@ from documind.domain.ports import (
     SchemaModel,
     TokenCounter,
 )
+from documind.providers.devices import resolve_device
 from documind.providers.embeddings.fake import FakeEmbeddingProvider
 from documind.providers.embeddings.http import OllamaEmbeddingProvider, OpenAIEmbeddingProvider
 from documind.providers.llm.anthropic import AnthropicLLMProvider
@@ -122,7 +123,7 @@ def build_injection_classifier(settings: Settings) -> InjectionClassifier | None
     return TransformersInjectionClassifier(
         settings.injection_classifier_model,
         revision=settings.injection_classifier_revision,
-        device=settings.reranker_device,
+        device=resolve_device(settings.resolved_reranker_device),
     )
 
 
@@ -142,9 +143,10 @@ def build_embedding_provider(settings: Settings) -> EmbeddingProvider:
                 settings.embedding_model,
                 dim=settings.embedding_dim,
                 batch_size=settings.embedding_batch_size,
-                device=settings.embedding_device,
+                device=resolve_device(settings.resolved_embedding_device),
                 max_seq_length=settings.embedding_max_seq_length,
                 revision=settings.embedding_revision,
+                cuda_fp16=settings.cuda_fp16,
             )
         case EmbeddingProviderName.OPENAI:
             key = settings.openai_api_key
@@ -178,10 +180,11 @@ def build_reranker(settings: Settings) -> Reranker:
                 settings.reranker_model,
                 max_length=settings.reranker_max_length,
                 batch_size=settings.reranker_batch_size,
-                device=settings.reranker_device,
+                device=resolve_device(settings.resolved_reranker_device),
                 concurrency=settings.rerank_concurrency,
                 revision=settings.reranker_revision,
                 trust_remote_code=settings.reranker_trust_remote_code,
+                cuda_fp16=settings.cuda_fp16,
             )
 
 

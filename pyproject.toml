@@ -22,6 +22,7 @@ dependencies = [
     "tiktoken>=0.8",
     "rapidfuzz>=3.9",
     "tenacity>=9.0",
+    "pyyaml>=6.0",
 ]
 
 [project.optional-dependencies]
@@ -48,6 +49,7 @@ dev = [
     "testcontainers[postgres,redis]>=4.8",
     "pymupdf-fonts>=1.0.5",
     "respx>=0.22",
+    "types-pyyaml>=6.0",
 ]
 
 [build-system]

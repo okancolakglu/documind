@@ -1,22 +1,30 @@
-"""The query path (architecture.md §5): input guard → retrieve → evidence gate → generate →
-output guard → enrich.
+"""The query path (architecture.md §5): input guard → corpus generation → L1 exact cache →
+embed once → L2 semantic cache → retrieve (same embedding) → evidence gate → generate → output
+guard → enrich → cache write.
 
 Every stage is timed. Each exit is a ``QueryOutcome`` with a ``GuardrailVerdict``; refusals use
 the configured not-found or blocked message and never carry citations. The LLM is called at most
-once per query (plus the provider's own repair turn): never when the input guard blocks, and
-never when the evidence gate finds no usable evidence.
+once per query (plus the provider's own schema repair and the numeric repair turn): never when
+the input guard blocks, never on a cache hit, and never when the evidence gate finds no usable
+evidence.
 
-Phase 5 hooks: ``AnswerCache`` (L1/L2 lookup before retrieval, write after a verified answer) and
-``QueryLogSink`` (one ``query_logs`` row per request). Phase 4 wires the no-op versions, so the
-cache status is always ``BYPASS`` and outcomes go to the structured log only.
+The cache (ADR-0006): ``corpus_version`` is read from Postgres on every query (a primary-key
+lookup that doubles as the collection-exists check), never from Redis. Only answers that passed
+every guardrail (verified citations, consistent numbers) and are answerable are written.
+``bypass_cache`` skips reading and writing (``BYPASS``); a Redis failure is a ``MISS``.
+
+``QueryLogSink`` receives every outcome. The API's sink enqueues a ``query_logs`` row for a
+background writer, so logging never delays or fails a response (ADR-0008).
 """
 
 from __future__ import annotations
 
+import json
 import uuid
-from collections.abc import Sequence
-from dataclasses import dataclass, field, replace
-from typing import Protocol
+from collections.abc import Callable, Sequence
+from dataclasses import asdict, dataclass, field, replace
+from decimal import Decimal
+from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -30,11 +38,13 @@ from documind.domain.entities import (
     RetrievalMode,
     TokenUsage,
 )
-from documind.domain.ports import LLMProvider
+from documind.domain.language import QueryLanguage, detect_language
+from documind.domain.ports import EmbeddingProvider, LLMProvider
 from documind.domain.text import looks_turkish
 from documind.observability.stopwatch import Stopwatch
 from documind.repositories import collection_repo, document_repo
 from documind.schemas.query import LLMAnswer
+from documind.services.cache.scope import CacheHit, CacheScope, SemanticLookup
 from documind.services.generation.prompt_builder import PromptBuilder
 from documind.services.guardrails.citation_verifier import DroppedCitation, VerifiedCitation
 from documind.services.guardrails.evidence_gate import evaluate_evidence
@@ -47,12 +57,19 @@ logger = get_logger(__name__)
 
 class Retriever(Protocol):
     async def retrieve(
-        self, query: str, collection_id: uuid.UUID, mode: RetrievalMode
+        self,
+        query: str,
+        collection_id: uuid.UUID,
+        mode: RetrievalMode,
+        *,
+        query_embedding: Sequence[float] | None = None,
     ) -> RetrievalResult: ...
 
 
 class DocumentCatalog(Protocol):
-    async def collection_exists(self, collection_id: uuid.UUID) -> bool: ...
+    async def corpus_version(self, collection_id: uuid.UUID) -> int | None:
+        """The collection's cache generation, or ``None`` if it does not exist."""
+        ...
 
     async def document_names(self, document_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]: ...
 
@@ -92,29 +109,69 @@ class QueryOutcome:
     injection_rules: tuple[str, ...] = ()
     raw_answer: str | None = None  # the LLM's own text, also when it was refused (eval only)
     numeric_repair_attempted: bool = False  # the output guard's one numeric repair turn ran
+    language: QueryLanguage = "und"
+    answer_fingerprint: str | None = None
+    corpus_version: int | None = None
+    cache_similarity: float | None = None  # SEMANTIC_HIT only
+    # L2 lookup details (CACHE_SEMANTIC_MODE shadow or on); None when no lookup ran.
+    semantic_mode: str | None = None
+    semantic_lookup: SemanticLookup | None = None
+    est_cost_usd: Decimal | None = Decimal(0)  # None = unknown price (observability/cost.py)
     timings_ms: dict[str, float] = field(default_factory=dict)
 
 
 class AnswerCache(Protocol):
-    """Phase 5 (ADR-0006). ``get`` returns a cached outcome or ``None``."""
+    """L1 exact + L2 semantic (ADR-0006). Implementations never raise on a Redis failure."""
 
-    async def get(self, collection_id: uuid.UUID, question: str) -> QueryOutcome | None: ...
+    async def get_exact(self, scope: CacheScope, question: str) -> CacheHit | None: ...
 
-    async def put(self, outcome: QueryOutcome) -> None: ...
+    async def get_semantic(
+        self, scope: CacheScope, question: str, embedding: Sequence[float]
+    ) -> SemanticLookup | None: ...
+
+    async def put(
+        self,
+        scope: CacheScope,
+        question: str,
+        embedding: Sequence[float],
+        payload: str,
+        *,
+        write_semantic: bool = True,
+    ) -> None: ...
 
 
 class QueryLogSink(Protocol):
-    """Phase 5 (ADR-0008): one ``query_logs`` row per request."""
+    """One ``query_logs`` row per request (ADR-0008). Must not block or raise."""
 
     async def record(self, outcome: QueryOutcome) -> None: ...
 
 
+type CostFunction = Callable[[str | None, TokenUsage | None], Decimal | None]
+
+
 class NullAnswerCache:
-    async def get(self, collection_id: uuid.UUID, question: str) -> QueryOutcome | None:
+    async def get_exact(self, scope: CacheScope, question: str) -> CacheHit | None:
         return None
 
-    async def put(self, outcome: QueryOutcome) -> None:
+    async def get_semantic(
+        self, scope: CacheScope, question: str, embedding: Sequence[float]
+    ) -> SemanticLookup | None:
         return None
+
+    async def put(
+        self,
+        scope: CacheScope,
+        question: str,
+        embedding: Sequence[float],
+        payload: str,
+        *,
+        write_semantic: bool = True,
+    ) -> None:
+        return None
+
+
+def _free(model: str | None, usage: TokenUsage | None) -> Decimal | None:
+    return Decimal(0)
 
 
 class StructlogQuerySink:
@@ -126,6 +183,15 @@ class StructlogQuerySink:
             verdict=outcome.verdict.value,
             guard_decision=outcome.guard_decision.value,
             cache_status=outcome.cache_status.value,
+            cache_similarity=outcome.cache_similarity,
+            semantic_mode=outcome.semantic_mode,
+            semantic_would_hit=(
+                outcome.semantic_lookup.hit is not None if outcome.semantic_lookup else None
+            ),
+            semantic_nearest=(
+                outcome.semantic_lookup.nearest_similarity if outcome.semantic_lookup else None
+            ),
+            language=outcome.language,
             answerable=outcome.answerable,
             llm_called=outcome.llm_called,
             llm_model=outcome.llm_model,
@@ -147,9 +213,9 @@ class PostgresDocumentCatalog:
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         self._sessions = session_factory
 
-    async def collection_exists(self, collection_id: uuid.UUID) -> bool:
+    async def corpus_version(self, collection_id: uuid.UUID) -> int | None:
         async with self._sessions() as session:
-            return await collection_repo.get(session, collection_id) is not None
+            return await collection_repo.corpus_version(session, collection_id)
 
     async def document_names(self, document_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
         async with self._sessions() as session:
@@ -162,6 +228,7 @@ class OrchestratorSettings:
     not_found_message: str
     blocked_message: str
     numeric_mismatch_message: str = "Yanıttaki sayılar kaynaklarla doğrulanamadı."
+    cache_semantic_mode: str = "shadow"  # off | shadow | on (CACHE_SEMANTIC_MODE)
 
 
 # The repair turn is written in the question's language and repeats the system rule on the
@@ -212,8 +279,11 @@ class RAGOrchestrator:
         llm: LLMProvider,
         output_guard: OutputGuard,
         settings: OrchestratorSettings,
+        embeddings: EmbeddingProvider,
+        answer_fingerprint: str,
         cache: AnswerCache | None = None,
         sink: QueryLogSink | None = None,
+        cost: CostFunction | None = None,
     ) -> None:
         self._input_guard = input_guard
         self._retriever = retriever
@@ -222,8 +292,11 @@ class RAGOrchestrator:
         self._llm = llm
         self._output_guard = output_guard
         self._settings = settings
+        self._embeddings = embeddings
+        self._fingerprint = answer_fingerprint
         self._cache: AnswerCache = cache or NullAnswerCache()
         self._sink: QueryLogSink = sink or StructlogQuerySink()
+        self._cost: CostFunction = cost or _free
 
     async def answer(
         self,
@@ -256,6 +329,8 @@ class RAGOrchestrator:
             answerable=False,
             verdict=GuardrailVerdict.NO_EVIDENCE,
             guard_decision=GuardDecision.PASS,
+            language=detect_language(question),
+            answer_fingerprint=self._fingerprint,
         )
 
         async with watch.stage("input_guard"):
@@ -271,17 +346,46 @@ class RAGOrchestrator:
                 base, answer=self._settings.blocked_message, verdict=GuardrailVerdict.BLOCKED_INPUT
             )
 
-        if not await self._catalog.collection_exists(collection_id):
+        async with watch.stage("corpus_version"):
+            corpus_version = await self._catalog.corpus_version(collection_id)
+        if corpus_version is None:
             msg = f"collection {collection_id} not found"
             raise NotFoundError(msg)
+        scope = CacheScope(
+            collection_id=collection_id,
+            corpus_version=corpus_version,
+            fingerprint=self._fingerprint,
+            mode=mode,
+            language=base.language,
+        )
+        base = replace(
+            base,
+            corpus_version=corpus_version,
+            cache_status=CacheStatus.BYPASS if bypass_cache else CacheStatus.MISS,
+        )
 
-        # Phase 5: L1/L2 cache lookup goes here (ADR-0006); the hook is a no-op for now.
         if not bypass_cache:
-            cached = await self._cache.get(collection_id, question)
-            if cached is not None:
-                return cached
+            async with watch.stage("cache_exact"):
+                hit = await self._cache.get_exact(scope, question)
+            if hit is not None:
+                return served_from_cache(base, hit, CacheStatus.EXACT_HIT)
 
-        retrieval = await self._retriever.retrieve(question, collection_id, mode)
+        # Embedded once: the L2 lookup and the vector search use the same vector.
+        async with watch.stage("embed"):
+            embedding = await self._embeddings.embed_query(question)
+
+        # CACHE_SEMANTIC_MODE: off = no L2; shadow = look up and log, never serve; on = serve.
+        semantic_mode = self._settings.cache_semantic_mode
+        if not bypass_cache and semantic_mode != "off":
+            async with watch.stage("cache_semantic"):
+                lookup = await self._cache.get_semantic(scope, question, embedding)
+            base = replace(base, semantic_mode=semantic_mode, semantic_lookup=lookup)
+            if semantic_mode == "on" and lookup is not None and lookup.hit is not None:
+                return served_from_cache(base, lookup.hit, CacheStatus.SEMANTIC_HIT)
+
+        retrieval = await self._retriever.retrieve(
+            question, collection_id, mode, query_embedding=embedding
+        )
         timings = {
             ("retrieval" if name == "total" else name): ms
             for name, ms in retrieval.timings_ms.items()
@@ -311,6 +415,7 @@ class RAGOrchestrator:
             llm_called=True,
             llm_model=result.model,
             usage=result.usage,
+            est_cost_usd=self._cost(result.model, result.usage),
             raw_answer=result.value.answer,
         )
 
@@ -335,7 +440,12 @@ class RAGOrchestrator:
                 completion_tokens=result.usage.completion_tokens + repaired.usage.completion_tokens,
             )
             result = replace(repaired, usage=usage)
-            base = replace(base, usage=usage, raw_answer=result.value.answer)
+            base = replace(
+                base,
+                usage=usage,
+                est_cost_usd=self._cost(result.model, usage),
+                raw_answer=result.value.answer,
+            )
             async with watch.stage("output_guard_repair"):
                 checked = self._output_guard.check(result.value, prompt, question)
 
@@ -356,10 +466,76 @@ class RAGOrchestrator:
             answerable=True,
             citations=enrich(checked.citations),
         )
-        # Phase 5: only verified answers are written to the cache (ADR-0006).
-        if not bypass_cache:
-            await self._cache.put(outcome)
+        # Only here: every guardrail passed, citations are verified, numbers are consistent.
+        if not bypass_cache and outcome.citations:
+            async with watch.stage("cache_write"):
+                await self._cache.put(
+                    scope,
+                    question,
+                    embedding,
+                    encode_answer(outcome),
+                    write_semantic=self._settings.cache_semantic_mode != "off",
+                )
         return outcome
+
+
+CACHE_PAYLOAD_VERSION = 1
+
+
+def encode_answer(outcome: QueryOutcome) -> str:
+    """The cached part of a verified answer. Citations were enriched from the database at
+    write time; the corpus generation in the key guarantees they are still current."""
+    return json.dumps(
+        {
+            "v": CACHE_PAYLOAD_VERSION,
+            "question": outcome.question,
+            "answer": outcome.answer,
+            "citations": [
+                {
+                    **asdict(c),
+                    "chunk_id": str(c.chunk_id),
+                    "document_id": str(c.document_id),
+                }
+                for c in outcome.citations
+            ],
+            "top_rerank_score": outcome.top_rerank_score,
+            "retrieved_chunk_ids": [str(c) for c in outcome.retrieved_chunk_ids],
+            "llm_model": outcome.llm_model,
+        },
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+
+def decode_citations(items: Sequence[dict[str, Any]]) -> tuple[EnrichedCitation, ...]:
+    return tuple(
+        EnrichedCitation(
+            **{
+                **item,
+                "chunk_id": uuid.UUID(item["chunk_id"]),
+                "document_id": uuid.UUID(item["document_id"]),
+            }
+        )
+        for item in items
+    )
+
+
+def served_from_cache(base: QueryOutcome, hit: CacheHit, status: CacheStatus) -> QueryOutcome:
+    """A cached verified answer: no LLM call, no tokens, no cost. Usage and timings describe
+    this request, not the one that produced the answer."""
+    data = json.loads(hit.payload)
+    return replace(
+        base,
+        answer=data["answer"],
+        answerable=True,
+        verdict=GuardrailVerdict.PASSED,
+        cache_status=status,
+        cache_similarity=hit.similarity,
+        citations=decode_citations(data["citations"]),
+        top_rerank_score=data["top_rerank_score"],
+        retrieved_chunk_ids=tuple(uuid.UUID(c) for c in data["retrieved_chunk_ids"]),
+        est_cost_usd=Decimal(0),
+    )
 
 
 def enrich(citations: Sequence[VerifiedCitation]) -> tuple[EnrichedCitation, ...]:

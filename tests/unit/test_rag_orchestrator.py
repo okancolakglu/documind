@@ -15,6 +15,7 @@ from documind.domain.entities import (
     GuardrailVerdict,
     RetrievalMode,
 )
+from documind.providers.embeddings.fake import FakeEmbeddingProvider
 from documind.providers.llm.fake import FakeLLMProvider
 from documind.services.query import build_orchestrator
 from documind.services.rag_orchestrator import QueryOutcome, RAGOrchestrator
@@ -62,6 +63,7 @@ def build(
         make_settings(),
         retriever=retriever,
         llm=llm,
+        embeddings=FakeEmbeddingProvider(dim=16),
         catalog=catalog or StubCatalog(),
         sink=sink,
     )
@@ -150,7 +152,7 @@ async def test_valid_answer_is_returned_with_server_side_citation_fields() -> No
     assert outcome.verdict is GuardrailVerdict.PASSED
     assert outcome.answerable
     assert outcome.answer == "Toplam yirmi dört haftadır."
-    assert outcome.cache_status is CacheStatus.BYPASS
+    assert outcome.cache_status is CacheStatus.MISS  # the no-op cache never hits
     [citation] = outcome.citations
     assert citation.chunk_id == TR_HIT.chunk_id
     assert citation.document_id == DOC_TR

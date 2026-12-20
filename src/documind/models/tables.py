@@ -176,7 +176,10 @@ class Chunk(Base):
 
 class QueryLog(Base):
     __tablename__ = "query_logs"
-    __table_args__ = (Index("ix_query_logs_created_brin", "created_at", postgresql_using="brin"),)
+    __table_args__ = (
+        Index("ix_query_logs_created_brin", "created_at", postgresql_using="brin"),
+        Index("ix_query_logs_collection_created", "collection_id", "created_at"),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     request_id: Mapped[str] = mapped_column(Text)
@@ -201,6 +204,26 @@ class QueryLog(Base):
     answerable: Mapped[bool | None] = mapped_column(Boolean)
     retrieval_mode: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = _created_at()
+    # Phase 5 (migration 0004)
+    query_text: Mapped[str | None] = mapped_column(Text)  # QUERY_LOG_MODE=full
+    query_hash: Mapped[str | None] = mapped_column(Text)  # HMAC-SHA256, full or hash
+    query_language: Mapped[str | None] = mapped_column(Text)
+    guard_decision: Mapped[str | None] = mapped_column(Text)
+    input_guard_ms: Mapped[float | None] = mapped_column(REAL)
+    cache_ms: Mapped[float | None] = mapped_column(REAL)
+    output_guard_ms: Mapped[float | None] = mapped_column(REAL)
+    llm_repair_ms: Mapped[float | None] = mapped_column(REAL)
+    timings: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    answer_fingerprint: Mapped[str | None] = mapped_column(Text)
+    corpus_version: Mapped[int | None] = mapped_column(BigInteger)
+    cache_similarity: Mapped[float | None] = mapped_column(REAL)
+    numeric_repair_attempted: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+    # L2 lookup (CACHE_SEMANTIC_MODE shadow | on); NULL when no lookup ran.
+    semantic_mode: Mapped[str | None] = mapped_column(Text)
+    semantic_would_hit: Mapped[bool | None] = mapped_column(Boolean)
+    semantic_nearest_similarity: Mapped[float | None] = mapped_column(REAL)
+    semantic_signature_match: Mapped[bool | None] = mapped_column(Boolean)
+    semantic_matched_query: Mapped[str | None] = mapped_column(Text)  # text (full) or HMAC (hash)
 
 
 class EvalRun(Base):

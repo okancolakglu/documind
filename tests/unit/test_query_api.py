@@ -9,7 +9,9 @@ import pytest
 from fastapi import FastAPI
 
 from documind.api.deps import get_orchestrator
+from documind.api.security import require_client
 from documind.main import create_app
+from documind.providers.embeddings.fake import FakeEmbeddingProvider
 from documind.providers.llm.fake import FakeLLMProvider
 from documind.services.query import build_orchestrator
 from tests.conftest import make_settings
@@ -29,9 +31,11 @@ async def client(llm: FakeLLMProvider) -> AsyncIterator[httpx.AsyncClient]:
         settings,
         retriever=StubRetriever(ranked([TR_HIT], [0.9])),
         llm=llm,
+        embeddings=FakeEmbeddingProvider(dim=16),
         catalog=StubCatalog(),
     )
     app.dependency_overrides[get_orchestrator] = lambda: orchestrator
+    app.dependency_overrides[require_client] = lambda: "test-client"
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c
@@ -56,6 +60,7 @@ async def test_query_response_shape(client: httpx.AsyncClient, llm: FakeLLMProvi
         "answerable",
         "citations",
         "cache_status",
+        "cache_similarity",
         "guardrail_verdict",
         "guard_decision",
         "retrieval_mode",
@@ -66,6 +71,7 @@ async def test_query_response_shape(client: httpx.AsyncClient, llm: FakeLLMProvi
         "llm_called",
         "timings",
         "usage",
+        "est_cost_usd",
         "request_id",
     }
     assert body["citations"][0] == {

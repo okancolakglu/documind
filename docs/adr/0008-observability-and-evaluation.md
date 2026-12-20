@@ -1,6 +1,6 @@
 # ADR-0008: Observability via query_logs and automated evaluation with a CI gate
 
-- **Status:** Accepted (amended in Phase 3: two-tier retrieval gate, MRR tolerance for 20 answerable questions, setup fingerprint, determinism)
+- **Status:** Accepted (amended in Phase 3: two-tier retrieval gate, MRR tolerance for 20 answerable questions, setup fingerprint, determinism; amended in Phase 5: background log writer, privacy modes, `/v1/metrics`, price table)
 - **Date:** 2026-12-19
 - **Related:** [ADR-0012](0012-reranker-model-and-budget.md), [ADR-0013](0013-evaluation-dataset-and-relevance.md), [ADR-0004](0004-hybrid-retrieval-rrf-rerank.md), [ADR-0005](0005-hallucination-defense-and-guardrails.md), [ADR-0006](0006-generational-semantic-cache.md), [architecture.md §6](../architecture.md#6-evaluation)
 
@@ -100,6 +100,46 @@ regressions without paid API calls in CI.
 7. **Deferred:** the `eval_runs` row and the LLM-judge metrics belong to Phase 6. The Phase 3
    runner writes `report.json` and `summary.md` only.
 
+## Phase 5 amendments (observability)
+
+1. **One `query_logs` row per request, written in the background.** The orchestrator hands a
+   `QueryOutcome` to the sink after the answer is built; the sink builds the row and puts it on a
+   **bounded in-process queue** (`QUERY_LOG_QUEUE_SIZE`, default 1 000). One writer task flushes
+   every `QUERY_LOG_BATCH_SIZE` rows (50) or `QUERY_LOG_FLUSH_SECONDS` (1 s), whichever comes
+   first, in one transaction; if a batch fails (a row whose collection was deleted meanwhile),
+   its rows are retried one by one. A full queue **drops** the row and counts it: a slow database
+   must never slow down or fail a query. `queued / written / dropped / failed` per process are in
+   `/v1/metrics` (`log_writer`). The queue is flushed on shutdown. Cost: a crash loses at most
+   one second or one batch of rows; accepted for an observability table.
+2. **The response carries the same numbers** (`timings`, `usage`, `est_cost_usd`,
+   `cache_status`, `cache_similarity`), so a client does not need the table.
+3. **New columns** (migration 0004): every stage as JSON (`timings`) plus columns for the hot
+   ones (`input_guard_ms`, `cache_ms` = L1 + L2 lookup, `output_guard_ms`, `llm_repair_ms`),
+   `query_language`, `guard_decision`, `answer_fingerprint`, `corpus_version`,
+   `cache_similarity`, `numeric_repair_attempted`, the L2 lookup (`semantic_mode`,
+   `semantic_would_hit`, `semantic_nearest_similarity`, `semantic_signature_match`,
+   `semantic_matched_query`; ADR-0006 shadow mode) and an index on `(collection_id,
+   created_at)`.
+4. **Privacy: `QUERY_LOG_MODE` = `full` | `hash` | `off`.** `full` stores the question (default,
+   for development and evaluation); `hash` stores only HMAC-SHA256(`QUERY_LOG_HASH_KEY`,
+   normalised question), which groups equal questions without being reversible by hashing
+   candidate questions (a plain SHA-256 of a short question is); `off` stores neither. `hash`
+   without a key refuses to start. The L2 matched question follows the same mode.
+   **Recommended for production: `hash`.**
+5. **Cost** (`observability/cost.py`, `config/llm_prices.yaml`): USD per million input/output
+   tokens per provider and model. Local providers (`ollama`, `fake`) cost **0**; a paid model
+   that is not in the table gets **NULL** (unknown), never a guessed 0, and `/v1/metrics` counts
+   those queries (`unknown_cost_queries`). The table lists only prices that were checked; a
+   repair turn adds its own tokens. Cache hits cost 0 (no LLM call).
+6. **`GET /v1/metrics?window=15m|1h|6h|24h|7d&collection_id=`** (admin key, ADR-0015): P50 / P95
+   / P99 of every stage column, computed in Postgres with `percentile_cont` over the window
+   (linear interpolation, numpy's default; NULL timings, i.e. stages that did not run, are
+   ignored); exact and semantic hit rates separately, over lookups (MISS + EXACT_HIT +
+   SEMANTIC_HIT; BYPASS did not consult the cache); the shadow hit rate and the count of
+   neighbours the signature blocked (ADR-0006); refusal rate per verdict; guardrail blocks per
+   verdict and input-guard decision; total and average cost, LLM calls. Verified on known data:
+   total_ms 1..100 gives P50 50.5, P95 95.05, P99 99.01.
+
 ## Alternatives considered
 
 | Alternative | Why not |
@@ -126,7 +166,8 @@ regressions without paid API calls in CI.
   one question is the smallest unit it can detect.
 - CI needs the embedding/reranker models (download + cache) and a Postgres service, which makes the
   pipeline slower.
-- One extra insert per query (can be made asynchronous/batched if it shows up in latency).
+- One extra insert per query, batched and off the request path since Phase 5 (rows can be
+  dropped under overload or lost on a crash; both are counted or bounded).
 
 ## Verification
 

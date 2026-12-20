@@ -15,9 +15,22 @@ HNSW_MAX_DIM = 2000
 
 
 class Environment(StrEnum):
+    """``ENVIRONMENT``. The canonical names are these short ones (``prod``, not ``production``)."""
+
     DEV = "dev"
     TEST = "test"
+    STAGING = "staging"
     PROD = "prod"
+
+    @property
+    def production_like(self) -> bool:
+        """Staging behaves like production: API keys are required, debug routes are off."""
+        return self in (Environment.STAGING, Environment.PROD)
+
+
+type Device = Literal["auto", "cpu", "cuda"]
+type QueryLogMode = Literal["full", "hash", "off"]
+type SemanticCacheMode = Literal["off", "shadow", "on"]
 
 
 class LLMProviderName(StrEnum):
@@ -111,7 +124,8 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-m3"
     embedding_dim: int = Field(default=1024, ge=1)
     embedding_batch_size: int = Field(default=32, ge=1)
-    embedding_device: str = "cpu"
+    # None = DEVICE. "auto" uses CUDA when torch sees a GPU (ADR-0012, GPU measurement).
+    embedding_device: Device | None = None
     # Pin a model commit for reproducible evals; None = whatever is cached / latest.
     embedding_revision: str | None = None
     # Hard cap on tokens per input. bge-m3 accepts 8192; chunks stay far below 1024, and the cap
@@ -133,7 +147,12 @@ class Settings(BaseSettings):
     reranker_trust_remote_code: bool = False
     reranker_max_length: int = Field(default=512, ge=32)  # query + passage tokens
     reranker_batch_size: int = Field(default=16, ge=1)
-    reranker_device: str = "cpu"
+    reranker_device: Device | None = None
+    # Default device of the local models. CPU by default for reproducible scores and timings.
+    device: Device = "cpu"
+    # On CUDA, load bge-m3 and the reranker in float16 (CPU always uses float32). Checked on
+    # the retrieval eval: ADR-0012, GPU measurement.
+    cuda_fp16: bool = True
 
     storage_backend: StorageBackend = StorageBackend.LOCAL
     storage_root: Path = Path("data/storage")
@@ -180,9 +199,39 @@ class Settings(BaseSettings):
     )
 
     # --- Cache (ADR-0006) --------------------------------------------------
-    semantic_cache_min_similarity: float = Field(default=0.95, gt=0.0, le=1.0)
+    # L2 semantic cache: off = no lookup, no write; shadow = look up and log the would-be hit
+    # in query_logs, but never serve it; on = serve hits. L1 (exact) is always on.
+    cache_semantic_mode: SemanticCacheMode = "shadow"
+    # Cosine similarity (bge-m3) for an L2 hit. On cache_pairs_v1 no threshold <= 0.99 is free
+    # of false hits under the number + language rules (ADR-0006, Calibration): L2 ships in shadow.
+    cache_similarity_threshold: float = Field(default=0.95, gt=0.0, le=1.0)
+    # Optional L2 signatures (domain/cache_keys.py); off until measured on the holdout set.
+    cache_negation_signature: bool = False
+    cache_direction_signature: bool = False
     cache_ttl_seconds: int = Field(default=86_400, ge=1)
     prompt_version: str = Field(default="v1", min_length=1)
+    # Every Redis call is bounded: a slow Redis must not slow the query path.
+    redis_socket_timeout_seconds: float = Field(default=0.5, gt=0)
+    # After a Redis error, skip Redis for this long (cache MISS, in-process rate limiting).
+    redis_retry_after_seconds: float = Field(default=5.0, ge=0)
+
+    # --- API security (ADR-0015) --------------------------------------------
+    # Comma-separated. Empty in dev/test = authentication off (warned at startup); staging and
+    # prod refuse to start without keys.
+    api_keys: SecretStr = SecretStr("")
+    admin_api_keys: SecretStr = SecretStr("")  # GET /v1/metrics
+    rate_limit_requests: int = Field(default=60, ge=1)
+    rate_limit_window_seconds: int = Field(default=60, ge=1)
+
+    # --- Observability (ADR-0008) -------------------------------------------
+    # query_logs.query_text: full text, HMAC-SHA256 with QUERY_LOG_HASH_KEY, or nothing.
+    query_log_mode: QueryLogMode = "full"
+    query_log_hash_key: SecretStr | None = None
+    query_log_queue_size: int = Field(default=1000, ge=1)
+    query_log_batch_size: int = Field(default=50, ge=1)
+    query_log_flush_seconds: float = Field(default=1.0, gt=0)
+    # USD per 1M tokens per provider/model (observability/cost.py).
+    llm_prices_path: Path = Path("config/llm_prices.yaml")
 
     # --- Chunking (ADR-0003) -----------------------------------------------
     chunk_target_tokens: int = Field(default=450, ge=16)
@@ -244,6 +293,37 @@ class Settings(BaseSettings):
         return self
 
     @property
+    def resolved_embedding_device(self) -> Device:
+        return self.embedding_device or self.device
+
+    @property
+    def resolved_reranker_device(self) -> Device:
+        return self.reranker_device or self.device
+
+    @property
+    def api_key_set(self) -> tuple[str, ...]:
+        return _split_keys(self.api_keys)
+
+    @property
+    def admin_api_key_set(self) -> tuple[str, ...]:
+        return _split_keys(self.admin_api_keys)
+
+    def api_startup_errors(self) -> list[str]:
+        """Reasons the API must not start with these settings (checked in the lifespan; the
+        worker and the eval tools do not serve requests and skip it)."""
+        errors: list[str] = []
+        if self.environment.production_like:
+            if not self.api_key_set:
+                errors.append(f"API_KEYS must be set when ENVIRONMENT={self.environment.value}")
+            if not self.admin_api_key_set:
+                errors.append(
+                    f"ADMIN_API_KEYS must be set when ENVIRONMENT={self.environment.value}"
+                )
+        if self.query_log_mode == "hash" and not _has_secret(self.query_log_hash_key):
+            errors.append("QUERY_LOG_MODE=hash requires QUERY_LOG_HASH_KEY")
+        return errors
+
+    @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
 
@@ -272,6 +352,10 @@ class Settings(BaseSettings):
             LLMProviderName.ANTHROPIC: self.anthropic_api_key,
             LLMProviderName.GEMINI: self.gemini_api_key,
         }.get(provider)
+
+
+def _split_keys(secret: SecretStr) -> tuple[str, ...]:
+    return tuple(k.strip() for k in secret.get_secret_value().split(",") if k.strip())
 
 
 def _has_secret(secret: SecretStr | None) -> bool:

@@ -82,13 +82,28 @@ def postgres(docker_ok: None) -> Iterator[PostgresInfo]:
 
 
 @pytest.fixture(scope="session")
-def redis_url(docker_ok: None) -> Iterator[str]:
+def redis_server_url(docker_ok: None) -> Iterator[str]:
     from testcontainers.community.redis import RedisContainer
 
     with RedisContainer(REDIS_IMAGE) as container:
         host = container.get_container_host_ip()
         port = container.get_exposed_port(6379)
         yield f"redis://{host}:{port}/0"
+
+
+@pytest.fixture
+def redis_url(redis_server_url: str) -> str:
+    """The session's Redis, emptied before each test. The rate limiter counts per client and
+    fixed window (every test client is 127.0.0.1): without this, counts from earlier test files
+    add up and a later test gets 429 depending on where the window boundary falls."""
+    import redis
+
+    client = redis.Redis.from_url(redis_server_url)
+    try:
+        client.flushdb()
+    finally:
+        client.close()
+    return redis_server_url
 
 
 async def _create_database(admin_url: str, name: str) -> None:

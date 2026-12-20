@@ -230,10 +230,13 @@ See [ADR-0004](adr/0004-hybrid-retrieval-rrf-rerank.md),
 
 1. **Input guard**: length limit, rule-based prompt-injection detection, optional classifier.
 2. **L1 exact cache**: key on the normalized query hash plus collection, `corpus_version`,
-   `prompt_version`. `corpus_version` is read from Postgres (source of truth).
+   answer fingerprint (models + prompt version), retrieval mode and question language.
+   `corpus_version` is read from Postgres (source of truth).
 3. **Embed the query once**; the same vector is reused for L2 and vector search.
-4. **L2 semantic cache**: Redis KNN filtered by collection/corpus_ver/prompt_ver tags,
-   cosine >= 0.95, and numbers/dates in the query must match exactly.
+4. **L2 semantic cache** (`CACHE_SEMANTIC_MODE`, default `shadow`): Redis KNN filtered by the
+   same scope tags, cosine >= `CACHE_SIMILARITY_THRESHOLD` (0.95), and the question's signature
+   (numbers, dates; negation and direction behind flags) must match exactly. In `shadow` mode the
+   would-be hit is only logged; the answer is computed as on a miss (ADR-0006, Calibration).
 5. **Parallel hybrid search**: vector top-50 (HNSW cosine) and lexical top-50
    (`websearch_to_tsquery` + `ts_rank_cd`), each on **its own AsyncSession**.
 6. **RRF fusion** in Python, `k = 60`, keep top-20 (ADR-0012). Ties are broken by stable keys
@@ -260,8 +263,12 @@ See [ADR-0004](adr/0004-hybrid-retrieval-rrf-rerank.md),
 11. **Citation enrichment** on the server: document name and pages come from the DB, never from
     the LLM.
 12. **Cache write** (L1 + L2) only for answers that passed guardrails with verified citations.
-13. **query_logs** row with stage timings, tokens, cost, cache status and guardrail verdict
-    (written for every request, including cache hits and refusals).
+13. **query_logs** row with stage timings, tokens, cost, cache status, the L2 lookup and the
+    guardrail verdict (written for every request, including cache hits and refusals), handed to
+    a bounded background writer after the answer is built (ADR-0008, Phase 5 amendments).
+
+Before step 1, every `/v1` route checks `X-API-Key` (constant-time comparison) and a
+fixed-window rate limit in Redis, with an in-process fallback when Redis is down (ADR-0015).
 
 ```mermaid
 flowchart TD
@@ -612,26 +619,34 @@ WHERE created_at >= now() - interval '24 hours';
 
 ## 8. Redis
 
+Redis holds only derived, expendable data; Postgres is the source of truth (ADR-0006). The
+Redis Query Engine creates indexes on **database 0 only**, so `REDIS_URL` must name db 0.
+`maxmemory 256mb` with `volatile-lru` (docker-compose, `REDIS_MAXMEMORY`): every key has a TTL.
+
 | Key | Type | Content | TTL |
 |---|---|---|---|
-| `cache:exact:{coll}:{corpus_ver}:{prompt_ver}:{sha256(norm_query)}` | STRING | answer JSON | 24 h |
-| `cache:sem:{uuid}` | HASH | `collection`, `corpus_ver`, `prompt_ver`, `query`, `embedding` (FLOAT32 bytes), `answer_json`, `created_at` | 24 h |
-| `ratelimit:{api_key}:{window}` | STRING | counter via `INCR` + `EXPIRE` | window length |
+| `cache:exact:{coll}:{cv}:{fp}:{mode}:{lang}:{sha256(cache_normalize(q))}` | STRING | answer JSON (~1.8 KB) | 24 h |
+| `cache:sem:{uuid}` | HASH | tags `coll cv fp mode lang sig`, `sig_text`, `query`, `payload` (answer JSON), `embedding` (FLOAT32 bytes), `created_at` (~7.5 KB, ~13.4 KB with its index share) | 24 h |
+| `rl:{client}:{window_start}` | STRING | counter via `INCR` + `EXPIRE NX` in `MULTI/EXEC` (ADR-0015) | window + 1 s |
+
+`cv` = `corpus_version` (read from Postgres on every query), `fp` = answer fingerprint (LLM,
+reranker, embedding model and revision, prompt version), `lang` = question language.
 
 Semantic cache index:
 
 ```
 FT.CREATE idx:semcache ON HASH PREFIX 1 cache:sem:
   SCHEMA
-    collection  TAG
-    corpus_ver  TAG
-    prompt_ver  TAG
-    embedding   VECTOR HNSW 6 TYPE FLOAT32 DIM 1024 DISTANCE_METRIC COSINE
+    coll TAG  cv TAG  fp TAG  mode TAG  lang TAG  sig TAG
+    embedding VECTOR HNSW 6 TYPE FLOAT32 DIM 1024 DISTANCE_METRIC COSINE
 ```
 
-Lookup (DIALECT 2): a KNN 1 query pre-filtered by the three tags. RediSearch returns cosine
-**distance**, so `similarity >= 0.95` means `distance <= 0.05`. TAG values containing `-`
-(UUIDs) must be escaped.
+Created idempotently at startup (`FT.INFO`, else `FT.CREATE`; a DIM mismatch disables L2 with an
+error log). Lookup (DIALECT 2): `KNN 5` pre-filtered by the scope tags, sorted by distance; the
+hit is the nearest result with `similarity = 1 - distance >= CACHE_SIMILARITY_THRESHOLD` **and**
+the question's signature (numbers, dates; negation and direction behind flags). Tag values are
+hex, digits, `_` and lowercase letters only, so no escaping is needed. `CACHE_SEMANTIC_MODE`
+(`off` | `shadow` | `on`, default `shadow`) decides whether a hit is served or only logged.
 
 ## 9. Configuration (selected settings)
 
@@ -651,8 +666,18 @@ Lookup (DIALECT 2): a KNN 1 query pre-filtered by the three tags. RediSearch ret
 | `EVIDENCE_THRESHOLD` | 0.40 on the sigmoid of the rerank logit; calibrated for `EVIDENCE_THRESHOLD_CALIBRATED_FOR` (ADR-0005) | evidence gate |
 | `INJECTION_THRESHOLD` / `INJECTION_CLASSIFIER_ENABLED` | 0.8 / false | input guard |
 | `CITATION_MIN_RATIO` / `CITATION_MIN_QUOTE_CHARS` | 90 (rapidfuzz `partial_ratio`) / 12 | citation verifier |
-| `SEMANTIC_CACHE_MIN_SIMILARITY` | 0.95 | L2 cache |
+| `CACHE_SEMANTIC_MODE` | `shadow` (`off` / `shadow` / `on`; ADR-0006) | L2 cache |
+| `CACHE_SIMILARITY_THRESHOLD` | 0.95 (no zero-false-hit threshold below 0.99 exists without the signature flags, ADR-0006) | L2 cache |
+| `CACHE_NEGATION_SIGNATURE` / `CACHE_DIRECTION_SIGNATURE` | false / false | L2 signature |
 | `CACHE_TTL_SECONDS` | 86400 | L1/L2 cache |
+| `DEVICE` / `EMBEDDING_DEVICE` / `RERANKER_DEVICE` | `cpu`; `auto` = CUDA if available; per-model overrides | local models |
+| `CUDA_FP16` | true: float16 on CUDA, float32 always on CPU (ADR-0012) | local models |
+| `REDIS_SOCKET_TIMEOUT_SECONDS` / `REDIS_RETRY_AFTER_SECONDS` | 0.5 / 5 (circuit: skip Redis after an error) | cache, rate limiter |
+| `API_KEYS` / `ADMIN_API_KEYS` | empty = auth off with a warning (dev/test); required in staging/prod (ADR-0015) | API |
+| `RATE_LIMIT_REQUESTS` / `RATE_LIMIT_WINDOW_SECONDS` | 60 / 60 per client, fixed window (ADR-0015) | API |
+| `QUERY_LOG_MODE` / `QUERY_LOG_HASH_KEY` | `full` (`hash` recommended in production; needs the key) / empty | query_logs |
+| `QUERY_LOG_QUEUE_SIZE` / `QUERY_LOG_BATCH_SIZE` / `QUERY_LOG_FLUSH_SECONDS` | 1000 / 50 / 1.0 | background log writer (ADR-0008) |
+| `LLM_PRICES_PATH` | `config/llm_prices.yaml` | cost estimate |
 | `CHUNK_TARGET_TOKENS` / `CHUNK_OVERLAP_RATIO` | 450 / 0.15 | chunker |
 | `JOB_LEASE_SECONDS` / `JOB_MAX_ATTEMPTS` | lease length / 5 | worker |
 | `MAX_QUERY_CHARS` | input guard limit | input guard |

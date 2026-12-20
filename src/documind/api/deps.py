@@ -19,6 +19,7 @@ from documind.providers.factory import Providers
 from documind.services.collections import CollectionService
 from documind.services.documents import DocumentService
 from documind.services.ingestion.upload import UploadService
+from documind.services.metrics import MetricsService
 from documind.services.query import build_orchestrator
 from documind.services.rag_orchestrator import PostgresDocumentCatalog, RAGOrchestrator
 from documind.services.readiness import ReadinessService, default_checks
@@ -119,9 +120,24 @@ def get_orchestrator(
         settings,
         retriever=retriever,
         llm=container.providers.llm,
+        embeddings=container.providers.embeddings,
         classifier=container.providers.injection_classifier,
         catalog=PostgresDocumentCatalog(container.session_factory),
+        cache=container.answer_cache,
+        sink=container.query_log_sink,
+        cost=container.cost,
     )
 
 
 OrchestratorDep = Annotated[RAGOrchestrator, Depends(get_orchestrator)]
+
+
+def get_metrics_service(container: ContainerDep) -> MetricsService:
+    return MetricsService(
+        container.session_factory,
+        lambda: container.query_log_writer.stats,
+        threshold=container.settings.cache_similarity_threshold,
+    )
+
+
+MetricsServiceDep = Annotated[MetricsService, Depends(get_metrics_service)]

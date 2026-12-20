@@ -28,13 +28,22 @@ class SentenceTransformerEmbeddingProvider:
         device: str,
         max_seq_length: int | None = None,
         revision: str | None = None,
+        cuda_fp16: bool = False,
     ) -> None:
         try:
+            import torch
             from sentence_transformers import SentenceTransformer
         except ImportError as exc:  # pragma: no cover - depends on the optional extra
             msg = "sentence-transformers is not installed; install the 'ml' extra"
             raise ProviderError(msg) from exc
-        self._model: Any = SentenceTransformer(model_name, device=device, revision=revision)
+        # float16 on CUDA when asked (half the VRAM, faster); CPU keeps the checkpoint dtype.
+        fp16 = cuda_fp16 and device.split(":", 1)[0] == "cuda"
+        self._model: Any = SentenceTransformer(
+            model_name,
+            device=device,
+            revision=revision,
+            model_kwargs={"dtype": torch.float16} if fp16 else None,
+        )
         if max_seq_length is not None:
             # Activation memory grows with the longest input in a batch; the cap bounds it.
             current = int(getattr(self._model, "max_seq_length", None) or max_seq_length)

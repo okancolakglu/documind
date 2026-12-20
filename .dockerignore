@@ -1,6 +1,9 @@
 .git
 .github
 .venv
+.venv*
+.cache
+**/.cache
 .env
 **/__pycache__
 **/*.pyc

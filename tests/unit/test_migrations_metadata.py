@@ -11,7 +11,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_head_revision_is_read_from_shipped_migrations() -> None:
-    assert read_head_revision(REPO_ROOT / "alembic.ini") == "0003"
+    assert read_head_revision(REPO_ROOT / "alembic.ini") == "0004"
 
 
 def test_missing_alembic_config_fails_fast(tmp_path: Path) -> None:

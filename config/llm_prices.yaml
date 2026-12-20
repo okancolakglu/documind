@@ -1,0 +1,15 @@
+# USD per 1 million tokens, by "<provider>/<model>" (observability/cost.py, ADR-0008).
+#
+# * Local providers (ollama, fake) cost 0: no per-token bill. Electricity and hardware are not
+#   modelled.
+# * A paid model that is not listed here gets est_cost_usd = null (unknown), never 0, and the
+#   API logs one warning per model. Add the model with its source and date before using it.
+# * Prices change; every entry names where and when it was read.
+local_providers: [ollama, fake]
+models:
+  # Source: Anthropic model table (Claude API skill reference, cached 2026-11-03).
+  anthropic/claude-opus-5-5: {input: 4.00, output: 20.00}
+  anthropic/claude-sonnet-5-5: {input: 2.00, output: 10.00}
+  anthropic/claude-haiku-5-5: {input: 0.10, output: 0.50}
+  # OpenAI and Gemini defaults (gpt-5-mini, gemini-2.5-flash) are deliberately not listed:
+  # no verified price was at hand. Their cost is reported as null until added.

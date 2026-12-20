@@ -50,6 +50,7 @@ def to_response(outcome: QueryOutcome, request_id: str | None) -> QueryResponse:
             for c in outcome.citations
         ],
         cache_status=outcome.cache_status,
+        cache_similarity=outcome.cache_similarity,
         guardrail_verdict=outcome.verdict,
         guard_decision=outcome.guard_decision,
         retrieval_mode=outcome.mode,
@@ -60,5 +61,6 @@ def to_response(outcome: QueryOutcome, request_id: str | None) -> QueryResponse:
         llm_called=outcome.llm_called,
         timings=outcome.timings_ms,
         usage=usage,
+        est_cost_usd=outcome.est_cost_usd,
         request_id=request_id,
     )

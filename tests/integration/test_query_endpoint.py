@@ -99,7 +99,7 @@ async def test_query_answers_with_verified_and_enriched_citations(
     body = response.json()
     assert body["guardrail_verdict"] == "PASSED"
     assert body["answerable"] is True
-    assert body["cache_status"] == "BYPASS"
+    assert body["cache_status"] == "MISS"  # looked up, not found; the answer is now cached
     assert body["dropped_citations"] == 1
     assert body["request_id"] == "req-42"
     [citation] = body["citations"]

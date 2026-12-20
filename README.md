@@ -4,7 +4,7 @@ Production-grade **Hybrid RAG + Guardrails + Automated Evaluation** for enterpri
 Every architectural decision is recorded: see [docs/architecture.md](docs/architecture.md) and
 the ADRs in [docs/adr/](docs/adr/).
 
-> Status: **Phase 4 (Generation + guardrails) complete.**
+> Status: **Phase 5 (Cache + observability) complete.**
 >
 > - Ingestion: Postgres job queue, structure-aware chunking, atomic chunk swap.
 > - Hybrid retrieval: pgvector HNSW + Postgres full-text search, RRF, cross-encoder rerank.
@@ -15,8 +15,13 @@ the ADRs in [docs/adr/](docs/adr/).
 > - LLM adapters for Ollama, OpenAI, Anthropic and Gemini, with vendor-native structured
 >   output ([ADR-0007](docs/adr/0007-provider-agnostic-ports.md)).
 > - Reproducible retrieval evaluation with a two-tier CI gate.
+> - Two-level answer cache with generational invalidation: L1 exact, L2 semantic in **shadow
+>   mode** until measured safe ([ADR-0006](docs/adr/0006-generational-semantic-cache.md)).
+> - API keys, a Redis rate limit with an in-process fallback
+>   ([ADR-0015](docs/adr/0015-api-keys-and-rate-limiting.md)), `query_logs` with stage timings,
+>   tokens and cost, and `GET /v1/metrics` (P50/P95/P99, hit rates, refusals, cost; ADR-0008).
 >
-> Cache and observability arrive in Phase 5 (see the roadmap in [CLAUDE.md](CLAUDE.md)).
+> Phase 6 (LLM-judge evaluation, UI) is next (see the roadmap in [CLAUDE.md](CLAUDE.md)).
 
 ## Quick start (Docker)
 
@@ -60,6 +65,29 @@ docker compose --profile ml run --rm worker-ml   # batch ingestion job: drains t
   models never share one index.
 
 Optional Ollama in Docker instead: `docker compose --profile ollama up`.
+
+### Cache, keys, metrics
+
+- **Keys.** `API_KEYS` (comma-separated) protects every `/v1` route with `X-API-Key`;
+  `ADMIN_API_KEYS` protects `/v1/metrics`. Empty keys switch authentication off with a startup
+  warning; that is allowed only with `ENVIRONMENT=dev` or `test`. `staging` and `prod` refuse to
+  start without both. `/health` and `/ready` are always open.
+- **Rate limit.** `RATE_LIMIT_REQUESTS` per `RATE_LIMIT_WINDOW_SECONDS` per key (or IP), 429 with
+  `Retry-After`. While Redis is down every API process limits on its own
+  (`X-RateLimit-Mode: degraded`).
+- **Cache.** L1 exact hits answer in a few milliseconds without the models or the LLM. L2
+  (semantic) runs in `CACHE_SEMANTIC_MODE=shadow`: it looks up and logs what it would have
+  served, but never serves it. Measured: Turkish negation suffixes make "işlenebilir mi" and
+  "işlenemez mi" near-identical to the embedding model. On the independent holdout set the only
+  setting without false hits (threshold 0.98 plus the negation and direction signatures)
+  serves 1 of 16 paraphrases, and word signatures cannot catch role swaps ("işverenin" /
+  "işçinin fesih hakkı"). Turning L2 on needs a cross-encoder check of the question pair
+  (future work; [ADR-0006](docs/adr/0006-generational-semantic-cache.md)). `REDIS_URL` must use
+  database 0.
+- **Privacy.** `QUERY_LOG_MODE=full` stores questions in `query_logs` (development). **Use
+  `QUERY_LOG_MODE=hash` with a secret `QUERY_LOG_HASH_KEY` in production**: only a keyed hash
+  of each question is stored. `off` stores neither.
+- **Metrics.** `GET /v1/metrics?window=1h&collection_id=...` with an admin key.
 
 ## Local development
 

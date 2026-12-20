@@ -58,6 +58,8 @@ from evals.metrics.retrieval import first_relevant_rank
 EVALS_DIR = Path(__file__).resolve().parent
 REPORTS_DIR = EVALS_DIR / "reports"
 CACHE_PATH = EVALS_DIR / ".cache" / "embeddings.sqlite"
+# fp16 vectors differ from the CPU float32 ones in the last digits: never mix them in one cache.
+CUDA_CACHE_PATH = EVALS_DIR / ".cache" / "embeddings.cuda-fp16.sqlite"
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,7 +125,7 @@ def log(message: str) -> None:
 
 
 def build_embeddings(
-    name: str, *, fake: bool
+    name: str, *, fake: bool, device: str = "cpu"
 ) -> tuple[EmbeddingProvider, EmbeddingProvider | None]:
     """(provider used by the run, uncached model for latency measurement or None)."""
     spec = EMBEDDINGS[name]
@@ -137,17 +139,19 @@ def build_embeddings(
         spec.model,
         dim=spec.dim,
         batch_size=spec.batch_size,
-        device="cpu",
+        device=device,
         max_seq_length=spec.max_seq_length,
         revision=spec.revision,
+        cuda_fp16=True,  # CPU always loads float32 (adapter); CUDA float16, checked in ADR-0012
     )
     fingerprint = EmbeddingFingerprint(
         spec.model, spec.revision, normalize=True, max_seq_length=spec.max_seq_length
     )
-    return CachedEmbeddings(model, fingerprint, EmbeddingStore(CACHE_PATH)), model
+    store = EmbeddingStore(CACHE_PATH if device == "cpu" else CUDA_CACHE_PATH)
+    return CachedEmbeddings(model, fingerprint, store), model
 
 
-def build_reranker(name: str, *, max_length: int, fake: bool) -> Reranker:
+def build_reranker(name: str, *, max_length: int, fake: bool, device: str = "cpu") -> Reranker:
     if fake:
         return FakeReranker()
     from documind.providers.reranker.cross_encoder import CrossEncoderReranker
@@ -157,10 +161,11 @@ def build_reranker(name: str, *, max_length: int, fake: bool) -> Reranker:
         spec.model,
         max_length=max_length,
         batch_size=16,
-        device="cpu",
+        device=device,
         concurrency=1,
         revision=spec.revision,
         trust_remote_code=spec.trust_remote_code,
+        cuda_fp16=True,
     )
 
 
@@ -294,7 +299,7 @@ async def evaluate(args: argparse.Namespace) -> dict[str, Any]:
     questions = load(args.dataset)
     settings = get_settings()
     server_url = args.database_url or settings.database_url.get_secret_value()
-    embeddings, uncached = build_embeddings(args.embedding, fake=args.fake)
+    embeddings, uncached = build_embeddings(args.embedding, fake=args.fake, device=args.device)
     report: dict[str, Any] = {"meta": run_meta(args, questions)}
 
     async with eval_database(server_url, embedding_dim=embeddings.dim, keep=args.keep_db) as url:
@@ -328,7 +333,10 @@ async def evaluate(args: argparse.Namespace) -> dict[str, Any]:
             reranker: Reranker = FakeReranker()
             if "hybrid_rerank" in args.configs:
                 reranker = build_reranker(
-                    DEFAULT_RERANKER, max_length=DEFAULT_RERANK_MAX_LENGTH, fake=args.fake
+                    DEFAULT_RERANKER,
+                    max_length=DEFAULT_RERANK_MAX_LENGTH,
+                    fake=args.fake,
+                    device=args.device,
                 )
             runs: dict[str, dict[str, dict[str, Record]]] = {}
             plan = variants(args.lexical_match, args.lexical_weights)
@@ -530,6 +538,8 @@ def run_meta(args: argparse.Namespace, questions: Sequence[Question]) -> dict[st
             "answerable": sum(q.answerable for q in questions),
         },
         "fake": args.fake,
+        # Not in the gate fingerprint: a device change must not move the metrics (ADR-0012).
+        "device": args.device,
         "embedding_name": args.embedding,
         "embedding": None if args.fake else asdict(EMBEDDINGS[args.embedding]),
         "configs": args.configs,
@@ -577,6 +587,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--rerankers", default=",".join(RERANKERS), help="comma list for --rerank-matrix"
     )
     parser.add_argument("--fake", action="store_true", help="fake providers (wiring check)")
+    parser.add_argument(
+        "--device",
+        choices=["cpu", "cuda"],
+        default="cpu",
+        help="cuda: float16 models, a separate embedding cache (needs a CUDA torch)",
+    )
     parser.add_argument("--keep-db", action="store_true")
     parser.add_argument("--database-url", help="Postgres server URL (default: DATABASE_URL)")
     parser.add_argument("--dataset", type=Path, default=DATASET_PATH)

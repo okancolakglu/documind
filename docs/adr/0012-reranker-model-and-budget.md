@@ -113,6 +113,28 @@ itself.
   already allow either without code changes. The stage timings in `query_logs` (ADR-0008)
   show the rerank share.
 
+## GPU measurement (Phase 5)
+
+Measured on 2026-12-20 on the development machine (RTX 5060 Laptop, 8 GB; full commands and tables
+in [docs/gpu-measurement.md](../gpu-measurement.md)).
+
+- **float16 on CUDA, float32 on CPU.** `CUDA_FP16=true` (default) loads bge-m3 and gte in float16
+  when the device is CUDA; the CPU float32 rule above stays CPU-only (`model_kwargs` in
+  `providers/reranker/cross_encoder.py`, `cuda_fp16` in the embedding adapter).
+- **Latency:** rerank 20×512 p50 4 313 → **109 ms** (p95 4 774 → 116), query embedding
+  58 → 11 ms. With the GPU the reranker stops being the dominant stage; the LLM is (~90% of a
+  miss, ADR-0006 bench).
+- **Quality unchanged:** the retrieval eval A/B/C on CUDA float16 equals the CPU float32 baseline
+  on every metric (gate PASS, all deltas 0.000); the per-question top rerank score moves by at
+  most 0.00057, no question crosses the 0.40 evidence threshold. The gate calibration therefore
+  holds for both devices; `EVIDENCE_THRESHOLD_CALIBRATED_FOR` names the model and revision, not
+  the device, and that remains correct.
+- **VRAM:** bge-m3 + gte float16 2.3 GB; with qwen3.5:4b resident 6.1 of 8.2 GB. In the
+  checkpoint dtype (bge-m3 float32) it would be ~7.1 GB.
+- The caveat "p50 ≈ 3 s is a CPU demo latency" is answered on hardware with a GPU; the deployment
+  target without a GPU is unchanged. The "GPU" row of the alternatives below now reads as
+  "measured, available where the hardware has one".
+
 ## Alternatives considered
 
 | Alternative | Why not |
@@ -122,7 +144,7 @@ itself.
 | mmarco-mMiniLMv2-L12 | 5× faster than gte, but MRR@10 is 0.771 vs 0.879. It also gives 0.97–1.0 to two unanswerable questions, which is a poor signal for the gate. A good **PR-gate** model because it is fast (ADR-0008 two-tier CI). |
 | No reranker (vector or hybrid only) | Vector alone: hit@5 0.90, MRR 0.815. Unreranked RRF hybrid is worse (MRR 0.672, see ADR-0004). Without rerank scores the evidence gate has no calibrated signal. |
 | ONNX / int8 quantisation of the reranker | Probably 2–3× faster again, but it adds a second inference stack and needs its own quality check. Deferred: revisit if 3 s is still too slow. |
-| GPU | Not available on the target deployment. The configuration keeps `RERANKER_DEVICE` open for it. |
+| GPU | Not available on the target deployment. The configuration keeps `RERANKER_DEVICE` open for it. Measured in Phase 5 (section above): ~40× faster rerank, identical metrics in float16. |
 
 ## Consequences
 

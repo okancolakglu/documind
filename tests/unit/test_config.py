@@ -19,7 +19,8 @@ def test_defaults_match_the_architecture() -> None:
     assert s.evidence_threshold == 0.40
     assert s.evidence_threshold_calibrated_for == s.reranker_identity
     assert s.citation_min_ratio == 90
-    assert s.semantic_cache_min_similarity == 0.95
+    assert s.cache_similarity_threshold == 0.95
+    assert s.cache_semantic_mode == "shadow"
     assert s.cache_ttl_seconds == 86_400
     assert s.embedding_dim == 1024
     assert (s.chunk_target_tokens, s.chunk_overlap_ratio) == (450, 0.15)

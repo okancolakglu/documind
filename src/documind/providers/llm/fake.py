@@ -51,6 +51,10 @@ class FakeLLMProvider:
     def enqueue(self, *outputs: FakeOutput) -> None:
         self._queue.extend(outputs)
 
+    def set_responder(self, responder: Responder | None) -> None:
+        """Answer every call without a scripted output with ``responder`` (tests)."""
+        self._responder = responder
+
     async def generate_structured[T: SchemaModel](
         self, messages: Sequence[ChatMessage], schema: type[T]
     ) -> LLMResult[T]:

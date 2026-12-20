@@ -8,6 +8,7 @@ on the server from the verified chunk, so the model cannot fabricate it.
 from __future__ import annotations
 
 import uuid
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -54,7 +55,7 @@ class QueryRequest(BaseModel):
     question: str = Field(min_length=1, max_length=REQUEST_QUESTION_MAX_CHARS)
     collection_id: uuid.UUID
     mode: RetrievalMode = RetrievalMode.HYBRID_RERANK
-    # Accepted now so clients need no change in Phase 5; there is no cache yet (BYPASS).
+    # Skip the answer cache, reading and writing (cache_status BYPASS); ADR-0006.
     bypass_cache: bool = False
 
 
@@ -81,6 +82,8 @@ class QueryResponse(BaseModel):
     answerable: bool
     citations: list[CitationOut]
     cache_status: CacheStatus
+    # SEMANTIC_HIT only: cosine similarity to the cached question.
+    cache_similarity: float | None = None
     guardrail_verdict: GuardrailVerdict
     guard_decision: GuardDecision
     retrieval_mode: RetrievalMode
@@ -92,4 +95,6 @@ class QueryResponse(BaseModel):
     llm_called: bool
     timings: dict[str, float]
     usage: UsageOut | None
+    # USD; 0 for cache hits and local models, null when the model has no price (ADR-0008).
+    est_cost_usd: Decimal | None = Decimal(0)
     request_id: str | None

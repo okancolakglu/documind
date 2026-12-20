@@ -1,8 +1,80 @@
-# Handoff: end of Phase 4 (2026-12-20)
+# Handoff: end of Phase 5 (2026-12-20)
 
 Read this first in a new session, then [CLAUDE.md](../CLAUDE.md). CLAUDE.md, the ADRs and
 `docs/architecture.md` remain the source of truth. This file records what they do not yet
-say: decisions taken in conversation, open issues, and what Phase 5 needs to know.
+say: decisions taken in conversation, open issues, and what Phase 6 needs to know. The Phase 4
+handoff follows below §P5 unchanged, as history; where it says "Phase 5 needs", §P5 supersedes.
+
+## P5. Phase 5: what was done, measured and decided
+
+- **Commits.** `19143b4` "eval: cache pairs holdout set v1" (the holdout set alone, committed
+  before it was measured, as the user asked). Then the commit "feat: phase 5 semantic cache and
+  observability", after user approval. **Nothing pushed** (the user pushes).
+- **Delivered.**
+  - Cache (ADR-0006): L1 exact + L2 semantic (`idx:semcache`, KNN 5 in scope, signature),
+    generational scope = collection, corpus_version (Postgres, every query), answer fingerprint,
+    mode, language (`domain/language.py`). `CACHE_SEMANTIC_MODE=off|shadow|on`, default
+    **shadow**. Negation and direction signatures behind flags, default off. Circuit breaker:
+    a Redis error is a miss, never a failed query; a refused index disables only L2.
+  - Observability (ADR-0008 Phase 5 amendments): `query_logs` via a bounded background writer,
+    `QUERY_LOG_MODE=full|hash|off` (hash = HMAC, needs `QUERY_LOG_HASH_KEY`), price table
+    `config/llm_prices.yaml`, `GET /v1/metrics` (percentiles in SQL, hit rates, shadow hit
+    rate, refusals, blocks, cost, writer counters).
+  - Security (ADR-0015): API keys + admin key, fixed-window rate limit, in-process degraded
+    fallback. `ENVIRONMENT` gained `staging`; staging/prod refuse to start without keys.
+  - Devices: `DEVICE=auto|cpu|cuda`, `CUDA_FP16` (ADR-0012 GPU section). Compose Redis:
+    `maxmemory 256mb`, `volatile-lru`; the ML stack moved to Redis db 0.
+  - Tools: `evals/tools/calibrate_cache.py`, `evals/datasets/cache_pairs_v1.jsonl` (75 pairs),
+    `cache_pairs_holdout_v1.jsonl` (40), `scripts/bench_cache.py`,
+    `scripts/bench_model_device.py`, `evals.runner --device cuda`.
+- **Measured** (tables in ADR-0006, ADR-0012 and [gpu-measurement.md](gpu-measurement.md)):
+  - L2 calibration: no safe pure threshold (Turkish negation 0.99); at the zero-false-hit 0.995
+    paraphrase hits are 0%. Holdout at 0.95: 3/16 paraphrases, 6/24 false hits without the
+    flags, 2/24 with negation, 1/24 with both.
+  - GPU (RTX 5060, float16): rerank 20×512 4.3 s → 109 ms, embed 58 → 11 ms, retrieval metrics
+    identical to the CPU baseline; VRAM 6.1 of 8.2 GB with qwen3.5:4b.
+  - Real-model API on GPU: miss p50 2.4 s / p95 5.5 s (LLM ~90%), L1 hit 5.9 / 7.2 ms
+    client-side. Redis: L1 1.8 KB, L2 7.5 KB (~13.4 KB with index), ~17k answers per 256 MB.
+  - First shadow data: 9/18 v1 paraphrases would have hit at 0.95, all correct (no negatives
+    in that traffic).
+- **Decisions in conversation.**
+  - L2 is deployed in shadow mode; turning it on is a later decision on the holdout table and
+    reviewed shadow data (user, 2026-12-20). The default threshold stays 0.95.
+  - No `ml-cuda` extra; CUDA only in the scratch venv `.venv-cuda`. No compose `gpu` profile:
+    an image build was not verified within the 4.8 GiB Docker VM (`.wslconfig` is not touched,
+    user decision).
+  - Docker runs only postgres and redis during measurements; measurements run one at a time,
+    with free memory reported before and after.
+- **Gates at the end of Phase 5:** ruff, format, `mypy src` (120 files), `mypy evals` (20),
+  lint-imports 5/5 clean; unit 530 passed, 2 skipped; integration **81 passed in one run**
+  (twice in a row before the last additions).
+  - Fixed on the way: the test Redis is now flushed before each test (`redis_url` fixture). The
+    rate-limit counters of earlier test files had made the full suite fail with 429s depending
+    on the window boundary.
+- **State left on the machine.**
+  - Docker: `documind-rag-postgres-1` and `documind-rag-redis-1` only.
+  - Postgres databases: `documind` (rev 0003, holds the `compose-mevzuat` collection: 1 document,
+    214 chunks; rebuilding it was deferred to the user because it loses that data) and
+    `documind_ml` (rebuilt from scratch at rev 0004, empty). `documind_bench` was dropped.
+  - Redis db 0 of the compose stack: empty apart from `idx:semcache` (bench entries deleted).
+  - `.venv-cuda` (3.8 GB, gitignored and in `.dockerignore`, which now also excludes `.venv*` and `.cache`: build context 3.91 GB → ~7 MB). Ollama: the user's server, no model loaded.
+  - Local reports (gitignored): `evals/reports/cache-calibration/`,
+    `evals/reports/cache-calibration-holdout/`, `evals/reports/gpu/`,
+    `evals/reports/20261220T154143Z/` (the CUDA eval).
+
+## P6. What Phase 6 needs to know
+
+- The answer fingerprint (`services/cache/scope.py`) does not include the embedding revision
+  when `EMBEDDING_REVISION` is empty: the host API reported `bge-m3@unpinned`. The compose ML
+  stack pins it; consider pinning it by default.
+- Review a sample of shadow `semantic_would_hit` rows by hand before any `CACHE_SEMANTIC_MODE=on`.
+  Turning L2 on also needs a cross-encoder pair check (ADR-0006, future work): on the holdout set
+  the only zero-false-hit setting serves 1/16 paraphrases.
+- `query_logs.timings` holds every stage; the lexical any-match cost (ADR-0014) can now be read
+  from real traffic.
+- The judge settings (`JUDGE_PROVIDER`, `JUDGE_MODEL`, judge != generator) are still to come.
+
+# Phase 4 handoff (history)
 
 ## 1. Where the project stands
 

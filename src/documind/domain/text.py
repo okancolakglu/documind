@@ -209,16 +209,17 @@ def looks_turkish(text: str) -> bool:
     return sum(w in _TURKISH_WORDS for w in words) >= 2
 
 
-def parse_numbers(text: str, *, lenient: bool) -> frozenset[Decimal]:
+def parse_numbers(text: str, *, lenient: bool, turkish: bool | None = None) -> frozenset[Decimal]:
     """Every number in ``text`` as a ``Decimal``, digits and Turkish or English words.
 
     ``lenient=False`` is for answers and ``lenient=True`` for sources; see the module note above.
-    Citation markers such as "[S1]" are not numbers.
+    Citation markers such as "[S1]" are not numbers. ``turkish`` overrides the strict parser's
+    own language guess (``looks_turkish``) when the caller knows the language.
     """
     # Tokens come from the unfolded text; each language folds its own way, so English "SIX"
     # stays "six" (Turkish folding would give "sıx") and Turkish "ALTI" becomes "altı".
     tokens = _WORD.findall(normalize(_CITATION_MARK.sub(" ", text)))
-    read_turkish = lenient or looks_turkish(text)
+    read_turkish = lenient or (looks_turkish(text) if turkish is None else turkish)
     found: set[Decimal] = set()
     run: list[int | str] = []
     run_lang = ""

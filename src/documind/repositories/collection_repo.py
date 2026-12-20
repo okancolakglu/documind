@@ -67,3 +67,11 @@ async def chunking_settings(
         )
     ).one_or_none()
     return None if row is None else (str(row[0]), tuple(row[1] or ()))
+
+
+async def corpus_version(session: AsyncSession, collection_id: uuid.UUID) -> int | None:
+    """The cache generation (ADR-0006), by primary key; ``None`` if the collection is gone."""
+    value = await session.scalar(
+        select(Collection.corpus_version).where(Collection.id == collection_id)
+    )
+    return None if value is None else int(value)

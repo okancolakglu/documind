@@ -26,9 +26,15 @@ import anyio.to_thread
 from documind.core.errors import ProviderError
 
 
-def model_kwargs(device: str, cpu_dtype: Any) -> dict[str, Any] | None:
-    """Force ``cpu_dtype`` on CPU; elsewhere keep the checkpoint's own dtype."""
-    return {"dtype": cpu_dtype} if device.split(":", 1)[0] == "cpu" else None
+def model_kwargs(device: str, cpu_dtype: Any, cuda_dtype: Any = None) -> dict[str, Any] | None:
+    """Force ``cpu_dtype`` on CPU and ``cuda_dtype`` (if given, e.g. float16) on CUDA;
+    otherwise keep the checkpoint's own dtype."""
+    kind = device.split(":", 1)[0]
+    if kind == "cpu":
+        return {"dtype": cpu_dtype}
+    if kind == "cuda" and cuda_dtype is not None:
+        return {"dtype": cuda_dtype}
+    return None
 
 
 class CrossEncoderReranker:
@@ -42,6 +48,7 @@ class CrossEncoderReranker:
         concurrency: int,
         revision: str | None = None,
         trust_remote_code: bool = False,
+        cuda_fp16: bool = False,
     ) -> None:
         try:
             import torch
@@ -55,7 +62,7 @@ class CrossEncoderReranker:
             max_length=max_length,
             revision=revision,
             trust_remote_code=trust_remote_code,
-            model_kwargs=model_kwargs(device, torch.float32),
+            model_kwargs=model_kwargs(device, torch.float32, torch.float16 if cuda_fp16 else None),
         )
         self._identity: Any = torch.nn.Identity()
         self._model_name = model_name

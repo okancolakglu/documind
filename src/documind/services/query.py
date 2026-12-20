@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from documind.core.config import Settings
-from documind.domain.ports import InjectionClassifier, LLMProvider
+from documind.domain.ports import EmbeddingProvider, InjectionClassifier, LLMProvider
+from documind.services.cache.scope import answer_fingerprint
 from documind.services.generation.prompt_builder import PromptBuilder
 from documind.services.guardrails.citation_verifier import CitationVerifier
 from documind.services.guardrails.input_guard import InputGuard
 from documind.services.guardrails.output_guard import OutputGuard
 from documind.services.rag_orchestrator import (
     AnswerCache,
+    CostFunction,
     DocumentCatalog,
     OrchestratorSettings,
     QueryLogSink,
@@ -43,10 +45,12 @@ def build_orchestrator(
     *,
     retriever: Retriever,
     llm: LLMProvider,
+    embeddings: EmbeddingProvider,
     catalog: DocumentCatalog,
     classifier: InjectionClassifier | None = None,
     cache: AnswerCache | None = None,
     sink: QueryLogSink | None = None,
+    cost: CostFunction | None = None,
 ) -> RAGOrchestrator:
     return RAGOrchestrator(
         input_guard=build_input_guard(settings, classifier),
@@ -60,7 +64,11 @@ def build_orchestrator(
             not_found_message=settings.not_found_message,
             blocked_message=settings.blocked_message,
             numeric_mismatch_message=settings.numeric_mismatch_message,
+            cache_semantic_mode=settings.cache_semantic_mode,
         ),
+        embeddings=embeddings,
+        answer_fingerprint=answer_fingerprint(settings),
         cache=cache,
         sink=sink,
+        cost=cost,
     )

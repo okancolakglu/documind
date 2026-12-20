@@ -42,7 +42,7 @@ import anyio
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
-from documind.api.container import AppContainer
+from documind.api.container import build_container
 from documind.core.config import LLMProviderName, Settings
 from documind.core.errors import ProviderError
 from documind.db.migrations import read_head_revision
@@ -50,6 +50,7 @@ from documind.db.session import create_redis
 from documind.domain.entities import ChatMessage, LLMResult
 from documind.domain.ports import EmbeddingProvider, LLMProvider, SchemaModel
 from documind.main import create_app
+from documind.observability.cost import PriceTable
 from documind.providers.embeddings.fake import FakeEmbeddingProvider
 from documind.providers.factory import Providers, build_llm_provider
 from documind.providers.llm.fake import FakeLLMProvider
@@ -422,13 +423,14 @@ async def run(args: argparse.Namespace) -> dict[str, Any]:
                 tokenizer=tiktoken_counter("cl100k_base"),
             )
             app = create_app(settings)
-            app.state.container = AppContainer(
-                settings=settings,
+            app.state.container = build_container(
+                settings,
                 engine=engine,
                 session_factory=sessions,
                 redis=create_redis(settings),
                 providers=providers,
                 expected_schema_revision=read_head_revision(settings.alembic_config),
+                prices=PriceTable.load(settings.llm_prices_path),
             )
             transport = httpx.ASGITransport(app=app)
             rows: list[Row] = []
@@ -482,7 +484,13 @@ async def ask(
     before = len(llm.calls)
     started = time.perf_counter()
     response = await client.post(
-        "/v1/query", json={"question": question_text, "collection_id": str(collection_id)}
+        "/v1/query",
+        # The preview measures the full pipeline on every question, never a cached answer.
+        json={
+            "question": question_text,
+            "collection_id": str(collection_id),
+            "bypass_cache": True,
+        },
     )
     latency = (time.perf_counter() - started) * 1000
     body = response.json()

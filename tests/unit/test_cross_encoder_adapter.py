@@ -49,6 +49,7 @@ def stub_sentence_transformers(monkeypatch: pytest.MonkeyPatch) -> None:
     fake_torch = types.ModuleType("torch")
     fake_torch.nn = types.SimpleNamespace(Identity=StubIdentity)  # type: ignore[attr-defined]
     fake_torch.float32 = "float32"  # type: ignore[attr-defined]
+    fake_torch.float16 = "float16"  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "torch", fake_torch)
 
 
@@ -98,6 +99,21 @@ async def test_concurrency_is_bounded_by_the_limiter() -> None:
 def test_cpu_always_loads_float32_weights(device: str, expected: object) -> None:
     # gte-multilingual-reranker-base ships float16 weights; on CPU that is several times slower.
     assert model_kwargs(device, "f32") == expected
+
+
+@pytest.mark.parametrize(
+    ("device", "expected"),
+    [("cpu", {"dtype": "f32"}), ("cuda", {"dtype": "f16"}), ("cuda:0", {"dtype": "f16"})],
+)
+def test_cuda_loads_float16_when_asked(device: str, expected: object) -> None:
+    assert model_kwargs(device, "f32", "f16") == expected
+
+
+def test_adapter_passes_float16_on_cuda() -> None:
+    CrossEncoderReranker(
+        "org/model", max_length=64, batch_size=2, device="cuda", concurrency=1, cuda_fp16=True
+    )
+    assert StubCrossEncoder.instances[-1].kwargs["model_kwargs"] == {"dtype": "float16"}
 
 
 def test_adapter_passes_float32_on_cpu() -> None:

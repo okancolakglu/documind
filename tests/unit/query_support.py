@@ -66,11 +66,18 @@ class StubRetriever:
     def __init__(self, results: list[RankedChunk]) -> None:
         self.results = results
         self.calls: list[tuple[str, uuid.UUID, RetrievalMode]] = []
+        self.embeddings: list[Sequence[float] | None] = []
 
     async def retrieve(
-        self, query: str, collection_id: uuid.UUID, mode: RetrievalMode
+        self,
+        query: str,
+        collection_id: uuid.UUID,
+        mode: RetrievalMode,
+        *,
+        query_embedding: Sequence[float] | None = None,
     ) -> RetrievalResult:
         self.calls.append((query, collection_id, mode))
+        self.embeddings.append(query_embedding)
         return RetrievalResult(
             mode=mode,
             query=query,
@@ -78,16 +85,17 @@ class StubRetriever:
             lexical_hits=[],
             fused=[],
             results=self.results,
-            timings_ms={"embed": 1.0, "vector": 2.0, "rerank": 3.0, "total": 6.0},
+            timings_ms={"vector": 2.0, "rerank": 3.0, "total": 5.0},
         )
 
 
 class StubCatalog:
-    def __init__(self, *, exists: bool = True) -> None:
+    def __init__(self, *, exists: bool = True, corpus_version: int = 1) -> None:
         self.exists = exists
+        self.version = corpus_version
 
-    async def collection_exists(self, collection_id: uuid.UUID) -> bool:
-        return self.exists
+    async def corpus_version(self, collection_id: uuid.UUID) -> int | None:
+        return self.version if self.exists else None
 
     async def document_names(self, document_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
         return {d: NAMES[d] for d in document_ids if d in NAMES}
