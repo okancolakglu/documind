@@ -89,6 +89,47 @@ Optional Ollama in Docker instead: `docker compose --profile ollama up`.
   of each question is stored. `off` stores neither.
 - **Metrics.** `GET /v1/metrics?window=1h&collection_id=...` with an admin key.
 
+## Latency (Phase 5)
+
+Measured on one laptop (RTX 5060 Laptop GPU 8 GB, 16 GB RAM), bge-m3 + gte reranker, Ollama
+`qwen3.5:4b` on the GPU in both columns (the LLM never ran on the CPU). Milliseconds, p50 / p95,
+server-side unless noted. Method and raw numbers:
+[docs/gpu-measurement.md](docs/gpu-measurement.md); the CPU column is **derived** from the Phase 3
+nightly eval report and was not run end to end (an API with the models in RAM did not fit next
+to Ollama on this machine).
+
+| path / stage | CPU (`DEVICE=cpu`, float32) | GPU (`DEVICE=cuda`, float16) |
+|---|---:|---:|
+| **miss**, total | ≈ 5 100 / not measured ¹ | **2 407 / 5 507** (n = 40) |
+| ‑ embed (query) | 55 / 61 | 13.7 / 25.3 |
+| ‑ retrieval (vector + lexical + fusion + rerank) | 2 847 / 4 735 | 131 / 191 |
+| ‑ of which rerank (20 candidates, max_length 512) | 2 795 / 4 682 | 77 / 121 |
+| ‑ LLM (qwen3.5:4b, Ollama on the GPU) | 2 173 / 5 356 ² | 2 173 / 5 356 |
+| **miss with an L2 shadow lookup** (paraphrase of a cached question), total | ≈ 5 100 / not measured ¹ | 2 377 / 5 293 (n = 18) |
+| ‑ L2 lookup (`cache_semantic`) | same as GPU ³ | 1.6 / 2.2 |
+| **L1 exact hit**, total | same as GPU ³ | **3.5 / 4.4** (client 5.9 / 7.2; n = 32) |
+
+1. Sum of the stage p50s; percentiles do not add up, so no p95 is given.
+2. The same LLM measurement: Ollama runs on the GPU in both setups.
+3. No model runs on this path (Redis and one Postgres read), so the device does not matter. It
+   was measured only on the GPU run.
+
+- On the GPU the LLM is ~90% of a miss. On the CPU the reranker is about half of it.
+- In shadow mode every miss pays for the L2 lookup (1.6 ms); a would-be hit is still answered
+  in full. The p95 of the misses includes one cold start (the first query loads qwen: LLM 9.3 s).
+- The CPU retrieval figures come from `evals.runner` (config C, the qa_v1 questions), the GPU
+  ones from `scripts/bench_cache.py` through the HTTP API. The GPU eval run gives the same
+  rerank figure (79 / 123), so the two sources agree.
+
+**VRAM budget (8 151 MiB)**
+
+| resident | MiB |
+|---|---:|
+| qwen3.5:4b (Ollama, 4 096 context) | 3 758 |
+| bge-m3 + gte, float16 | 2 298 |
+| **total** | **6 055** (≈ 2.1 GB free) |
+| for comparison: bge-m3 float32 + gte | 3 376 (total ≈ 7 130) |
+
 ## Local development
 
 Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/).

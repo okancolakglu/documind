@@ -38,7 +38,7 @@ handoff follows below §P5 unchanged, as history; where it says "Phase 5 needs",
   - First shadow data: 9/18 v1 paraphrases would have hit at 0.95, all correct (no negatives
     in that traffic).
 - **Decisions in conversation.**
-  - L2 is deployed in shadow mode; turning it on is a later decision on the holdout table and
+  - L2 is deployed in shadow mode (confirmed by the user after the report); turning it on is a later decision on the holdout table and
     reviewed shadow data (user, 2026-12-20). The default threshold stays 0.95.
   - No `ml-cuda` extra; CUDA only in the scratch venv `.venv-cuda`. No compose `gpu` profile:
     an image build was not verified within the 4.8 GiB Docker VM (`.wslconfig` is not touched,
@@ -53,8 +53,10 @@ handoff follows below §P5 unchanged, as history; where it says "Phase 5 needs",
     on the window boundary.
 - **State left on the machine.**
   - Docker: `documind-rag-postgres-1` and `documind-rag-redis-1` only.
-  - Postgres databases: `documind` (rev 0003, holds the `compose-mevzuat` collection: 1 document,
-    214 chunks; rebuilding it was deferred to the user because it loses that data) and
+  - Postgres databases: `documind` (upgraded 0003 → 0004 with `alembic upgrade head`, not
+    rebuilt, user decision: it keeps the `compose-mevzuat` collection, 1 document, 214 chunks;
+    it never applied the earlier 0004, so no rebuild was needed; `/ready` reports schema
+    expected 0004 = found 0004) and
     `documind_ml` (rebuilt from scratch at rev 0004, empty). `documind_bench` was dropped.
   - Redis db 0 of the compose stack: empty apart from `idx:semcache` (bench entries deleted).
   - `.venv-cuda` (3.8 GB, gitignored and in `.dockerignore`, which now also excludes `.venv*` and `.cache`: build context 3.91 GB → ~7 MB). Ollama: the user's server, no model loaded.
