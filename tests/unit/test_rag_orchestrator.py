@@ -293,3 +293,83 @@ async def test_indirect_injection_in_a_chunk_is_delimited_and_cannot_produce_an_
     assert "&lt;/source>" in user
     assert outcome.verdict is GuardrailVerdict.CITATION_FAILED
     assert outcome.answer == NOT_FOUND
+
+
+# ------------------------------------------------------------------------ numeric consistency
+
+MISMATCH_MESSAGE = (
+    "Yanıttaki sayılar kaynaklarla doğrulanamadı; bu soru güvenilir biçimde yanıtlanamıyor."
+)
+QUESTION = "Doğum izni toplam kaç haftadır?"
+
+
+async def test_numeric_mismatch_is_repaired_once_and_then_passes() -> None:
+    # The q16 pattern: a genuine quote next to a wrong number, then a corrected answer.
+    llm = FakeLLMProvider(
+        [
+            llm_output("Toplam 26 haftadır.", ("S1", GOOD_QUOTE)),
+            llm_output("Toplam 24 haftadır.", ("S1", GOOD_QUOTE)),
+        ]
+    )
+    sink = RecordingSink()
+    outcome = await build(llm, tr_retriever(), sink=sink).answer(QUESTION, COLLECTION)
+    assert outcome.verdict is GuardrailVerdict.PASSED
+    assert outcome.answer == "Toplam 24 haftadır."
+    assert outcome.numeric_repair_attempted
+    assert outcome.unsupported_numbers == ()
+    assert len(llm.calls) == 2
+    repair = llm.calls[1].messages
+    assert [m.role for m in repair[-2:]] == ["assistant", "user"]
+    assert "Toplam 26 haftadır." in repair[-2].content  # the model sees its own answer
+    assert "26" in repair[-1].content  # and the number that failed
+    assert "llm_repair" in outcome.timings_ms
+    first, second = (sum(len(m.content.split()) for m in c.messages) for c in llm.calls)
+    assert outcome.usage is not None
+    assert outcome.usage.prompt_tokens == first + second
+    assert sink.outcomes[0].numeric_repair_attempted
+
+
+async def test_numeric_mismatch_twice_is_refused() -> None:
+    llm = FakeLLMProvider(
+        [
+            llm_output("Toplam 26 haftadır.", ("S1", GOOD_QUOTE)),
+            llm_output("Toplam 28 haftadır.", ("S1", GOOD_QUOTE)),
+        ]
+    )
+    outcome = await build(llm, tr_retriever()).answer(QUESTION, COLLECTION)
+    assert outcome.verdict is GuardrailVerdict.NUMERIC_MISMATCH
+    assert outcome.answer == MISMATCH_MESSAGE
+    assert not outcome.answerable
+    assert outcome.citations == ()
+    assert outcome.unsupported_numbers == ("28",)
+    assert outcome.raw_answer == "Toplam 28 haftadır."
+    assert len(llm.calls) == 2  # exactly one repair turn
+
+
+async def test_repair_may_end_in_not_answerable() -> None:
+    llm = FakeLLMProvider(
+        [
+            llm_output("Toplam 26 haftadır.", ("S1", GOOD_QUOTE)),
+            llm_output("Kaynaklarda bu sayı yok.", answerable=False),
+        ]
+    )
+    outcome = await build(llm, tr_retriever()).answer(QUESTION, COLLECTION)
+    assert outcome.verdict is GuardrailVerdict.NOT_ANSWERABLE
+    assert outcome.answer == NOT_FOUND
+    assert outcome.numeric_repair_attempted
+
+
+async def test_schema_invalid_repair_is_a_refusal() -> None:
+    llm = FakeLLMProvider([llm_output("Toplam 26 haftadır.", ("S1", GOOD_QUOTE)), "not json"])
+    outcome = await build(llm, tr_retriever()).answer(QUESTION, COLLECTION)
+    assert outcome.verdict is GuardrailVerdict.SCHEMA_INVALID
+    assert outcome.answer == NOT_FOUND
+    assert outcome.numeric_repair_attempted
+
+
+async def test_numbers_written_as_words_in_the_source_need_no_repair() -> None:
+    llm = FakeLLMProvider([llm_output("Toplam 24 haftadır.", ("S1", GOOD_QUOTE))])
+    outcome = await build(llm, tr_retriever()).answer(QUESTION, COLLECTION)
+    assert outcome.verdict is GuardrailVerdict.PASSED
+    assert not outcome.numeric_repair_attempted
+    assert len(llm.calls) == 1

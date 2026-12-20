@@ -9,7 +9,7 @@ from documind.schemas.query import LLMAnswer
 from documind.services.generation.prompt_builder import CANARY, BuiltPrompt, PromptBuilder
 from documind.services.guardrails.citation_verifier import CitationVerifier
 from documind.services.guardrails.evidence_gate import calibration_warning, evaluate_evidence
-from documind.services.guardrails.output_guard import OutputGuard, numbers_in
+from documind.services.guardrails.output_guard import OutputGuard, unsupported_numbers
 from tests.unit.query_support import EN_HIT, NAMES, TR_HIT, ranked
 
 GUARD = OutputGuard(CitationVerifier(min_ratio=90, min_quote_chars=12))
@@ -36,8 +36,8 @@ def test_valid_answer_passes_with_its_citations() -> None:
     )
     assert result.verdict is GuardrailVerdict.PASSED
     assert len(result.citations) == 1
-    # "24" is written as a word in the source; the flag reports it, it does not block.
-    assert result.unsupported_numbers == ("24",)
+    # "24" is "yirmidört" in the source: digits and words compare by value.
+    assert result.unsupported_numbers == ()
 
 
 def test_not_answerable_ignores_citations() -> None:
@@ -78,8 +78,52 @@ def test_system_prompt_leak_is_caught(leak: str) -> None:
     assert result.verdict is GuardrailVerdict.OUTPUT_LEAK
 
 
-def test_numbers_compare_by_digits() -> None:
-    assert numbers_in("1.000 TL, 1,000 and 1000; Madde 74") == {"1000", "74"}
+# --------------------------------------------------------------------------- numeric consistency
+
+TR_QUOTE = ("S1", "toplam yirmidört haftalık süre")
+
+
+def test_number_not_in_the_cited_source_is_a_numeric_mismatch() -> None:
+    # The q16 pattern: a genuine quote next to a wrong number.
+    result = GUARD.check(answer("Toplam 26 haftadır.", TR_QUOTE), prompt(), QUESTION)
+    assert result.verdict is GuardrailVerdict.NUMERIC_MISMATCH
+    assert result.unsupported_numbers == ("26",)
+    assert len(result.citations) == 1  # the citation itself is fine
+
+
+def test_numbers_must_come_from_cited_sources_not_from_other_retrieved_ones() -> None:
+    en_only = answer(
+        "Doğum izni 24 haftadır.",
+        ("S2", "Characteristics of trustworthy AI systems include: valid and reliable"),
+    )
+    result = GUARD.check(en_only, prompt(), QUESTION)
+    assert result.verdict is GuardrailVerdict.NUMERIC_MISMATCH  # S1 has 24, but S1 is not cited
+    assert result.unsupported_numbers == ("24",)
+
+
+def test_a_number_from_the_question_alone_is_not_enough() -> None:
+    question = "Doğum izni toplam 26 hafta mıdır?"
+    built = PromptBuilder("v1").build(question, [TR_HIT, EN_HIT], NAMES)
+    result = GUARD.check(answer("Evet, 26 haftadır.", TR_QUOTE), built, question)
+    assert result.verdict is GuardrailVerdict.NUMERIC_MISMATCH
+
+
+def test_section_path_and_document_name_numbers_are_allowed() -> None:
+    result = GUARD.check(
+        answer("İş Kanunu 4857 Madde 74'e göre toplam 24 haftadır.", TR_QUOTE), prompt(), QUESTION
+    )
+    assert result.verdict is GuardrailVerdict.PASSED
+
+
+def test_derived_numbers_are_flagged_conservatively() -> None:
+    # 24 + 8 is computed, not stated in the source (ADR-0005: deliberate).
+    result = GUARD.check(answer("Toplam 32 hafta olur (24 + 8).", TR_QUOTE), prompt(), QUESTION)
+    assert result.verdict is GuardrailVerdict.NUMERIC_MISMATCH
+    assert result.unsupported_numbers == ("32",)
+
+
+def test_unsupported_numbers_helper_formats_values() -> None:
+    assert unsupported_numbers("7,5 saat ve 260 saat", ["yedibuçuk katı"]) == ("260",)
 
 
 # --------------------------------------------------------------------------- evidence gate

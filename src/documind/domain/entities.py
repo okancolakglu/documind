@@ -65,6 +65,7 @@ class GuardrailVerdict(StrEnum):
     CITATION_FAILED = "CITATION_FAILED"  # answerable, but no citation survived verification
     SCHEMA_INVALID = "SCHEMA_INVALID"  # no schema-valid output, even after the repair turn
     OUTPUT_LEAK = "OUTPUT_LEAK"  # the answer reproduces the system prompt
+    NUMERIC_MISMATCH = "NUMERIC_MISMATCH"  # a number not in the cited sources, after one repair
 
 
 type ChatRole = Literal["system", "user", "assistant"]

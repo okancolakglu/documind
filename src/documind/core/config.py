@@ -173,6 +173,11 @@ class Settings(BaseSettings):
     injection_classifier_threshold: float = Field(default=0.9, gt=0.0, le=1.0)
     not_found_message: str = "Bu bilgi yüklenen belgelerde bulunmuyor."
     blocked_message: str = "Bu istek güvenlik kuralları nedeniyle işlenemedi."
+    # NUMERIC_MISMATCH: a number in the answer is not in the cited sources, even after the
+    # one repair turn (ADR-0005). The information may exist, so this is not the not-found text.
+    numeric_mismatch_message: str = (
+        "Yanıttaki sayılar kaynaklarla doğrulanamadı; bu soru güvenilir biçimde yanıtlanamıyor."
+    )
 
     # --- Cache (ADR-0006) --------------------------------------------------
     semantic_cache_min_similarity: float = Field(default=0.95, gt=0.0, le=1.0)

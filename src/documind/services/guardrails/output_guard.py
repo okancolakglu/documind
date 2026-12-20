@@ -8,14 +8,21 @@ Checks, in this order:
 2. **``answerable``.** ``false`` -> ``NOT_ANSWERABLE``; any citations are ignored.
 3. **Citations.** Verified with ``CitationVerifier``; invalid ones are dropped. Answerable but
    no valid citation left -> ``CITATION_FAILED``. An unsupported answer becomes a refusal.
+4. **Numeric consistency.** Every number in the answer must occur in a cited source, as digits
+   or as words ("270" = "ikiyüzyetmiş"; ``documind.domain.text.parse_numbers``). Otherwise
+   -> ``NUMERIC_MISMATCH`` with the offending numbers. The orchestrator gives the model one
+   repair turn that names them; a second mismatch is refused.
+
+   A verified citation proves the quote, not the answer around it (qa_v1 q16: a genuine quote
+   of "ikiyüzyetmiş saat" next to an answer saying 260). The allowed numbers are those of the
+   **cited** chunks (content, section path, document name), not of the question: a user who
+   asks "is it 260 hours?" must not get "yes, 260" through because the number was in the
+   question. A derived number (8 + 16 = 24) is not in the sources either. Flagging it is
+   deliberate and conservative; the repair turn lets the model quote the source's own total
+   or drop the computation (ADR-0005).
 
 Schema validity is checked before this guard: the provider validates the output against the
 Pydantic schema (one repair turn, then ``SCHEMA_INVALID``).
-
-**Numbers** in the answer that occur neither in the question nor in a cited source are reported
-as ``unsupported_numbers`` but do not block. Legitimate answers compute numbers (qa_v1 q10:
-8 + 16 = 24 weeks), so a hard rule would refuse correct answers. The flag feeds the
-``parametric_leak`` analysis of the eval.
 """
 
 from __future__ import annotations
@@ -26,6 +33,7 @@ from dataclasses import dataclass
 from rapidfuzz import fuzz
 
 from documind.domain.entities import GuardrailVerdict
+from documind.domain.text import format_number, parse_numbers
 from documind.schemas.query import LLMAnswer
 from documind.services.generation.prompt_builder import CANARY, BuiltPrompt
 from documind.services.guardrails.citation_verifier import (
@@ -35,7 +43,6 @@ from documind.services.guardrails.citation_verifier import (
     comparable,
 )
 
-_NUMBER = re.compile(r"\d+(?:[.,]\d+)*")
 _LEAK_MIN_WORDS = 8
 _LEAK_MIN_RATIO = 90.0
 
@@ -48,9 +55,22 @@ class OutputGuardResult:
     unsupported_numbers: tuple[str, ...] = ()
 
 
-def numbers_in(text: str) -> set[str]:
-    """Numbers as digit strings: "1.000", "1,000" and "1000" compare equal."""
-    return {re.sub(r"\D", "", n) for n in _NUMBER.findall(text)}
+def unsupported_numbers(answer: str, sources: list[str]) -> tuple[str, ...]:
+    """Numbers of ``answer`` (strict parse) found in none of ``sources`` (lenient parse)."""
+    allowed = frozenset().union(*(parse_numbers(s, lenient=True) for s in sources))
+    missing = parse_numbers(answer, lenient=False) - allowed
+    return tuple(format_number(v) for v in sorted(missing))
+
+
+def cited_source_texts(citations: tuple[VerifiedCitation, ...]) -> list[str]:
+    """What a cited number may come from: chunk text with its section path, and the document
+    name ("is_kanunu_4857.pdf"). Each source once."""
+    seen: dict[str, str] = {}
+    for c in citations:
+        seen.setdefault(
+            c.source.source_id, f"{c.source.document_name or ''}\n{c.source.hit.passage}"
+        )
+    return list(seen.values())
 
 
 def leak_sentences(system_prompt: str) -> tuple[str, ...]:
@@ -83,12 +103,9 @@ class OutputGuard:
         verification = self._verifier.verify(answer.citations, prompt.sources)
         if not verification.valid:
             return OutputGuardResult(GuardrailVerdict.CITATION_FAILED, dropped=verification.dropped)
-        supported = numbers_in(question)
-        for citation in verification.valid:
-            supported |= numbers_in(citation.source.hit.passage)
-        unsupported = tuple(sorted(numbers_in(answer.answer) - supported))
+        unsupported = unsupported_numbers(answer.answer, cited_source_texts(verification.valid))
         return OutputGuardResult(
-            GuardrailVerdict.PASSED,
+            GuardrailVerdict.NUMERIC_MISMATCH if unsupported else GuardrailVerdict.PASSED,
             citations=verification.valid,
             dropped=verification.dropped,
             unsupported_numbers=unsupported,

@@ -86,6 +86,9 @@ class QueryResponse(BaseModel):
     retrieval_mode: RetrievalMode
     top_rerank_score: float | None
     dropped_citations: int
+    # Numbers of the answer not found in its cited sources (set with NUMERIC_MISMATCH).
+    unsupported_numbers: list[str] = []
+    numeric_repair_attempted: bool = False
     llm_called: bool
     timings: dict[str, float]
     usage: UsageOut | None

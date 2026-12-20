@@ -247,15 +247,16 @@ See [ADR-0004](adr/0004-hybrid-retrieval-rrf-rerank.md),
    `vector` and `hybrid` modes there is no rerank score, so the gate only checks that at least
    one candidate exists. Those modes rely on layers 2 and 3 alone. This also acts as the
    retrieval-score-based scope check. Verdicts: `NO_EVIDENCE` (gate),
-   `BLOCKED_INPUT`, `NOT_ANSWERABLE`, `CITATION_FAILED`, `SCHEMA_INVALID`, `OUTPUT_LEAK`,
-   `PASSED` (ADR-0005, Phase 4 amendments).
+   `BLOCKED_INPUT`, `NOT_ANSWERABLE`, `CITATION_FAILED`, `NUMERIC_MISMATCH`, `SCHEMA_INVALID`,
+   `OUTPUT_LEAK`, `PASSED` (ADR-0005, Phase 4 amendments).
 9. **LLM** with vendor-native structured output; sources are shown only as `[S1]..[S5]` inside
    data delimiters; the model returns `answerable`, `answer`, and `citations[{source_id, quote}]`.
 10. **Output guard**: system-prompt leak check (canary), `answerable` check, citation
     verification (`match_key` normalisation, rapidfuzz `partial_ratio >= 90` against the cited
     chunk, quotes stay verbatim in the source language). Invalid citations are dropped; if none
-    remain, the answer is refused. Numbers absent from the question and the sources are
-    reported (`unsupported_numbers`), not blocked.
+    remain, the answer is refused. **Numeric consistency**: every number of the answer must occur
+    in a cited chunk, as digits or words ("270" = "ikiyüzyetmiş"). Otherwise the model gets one
+    repair turn, then the answer is refused with `NUMERIC_MISMATCH` (ADR-0005, item 10).
 11. **Citation enrichment** on the server: document name and pages come from the DB, never from
     the LLM.
 12. **Cache write** (L1 + L2) only for answers that passed guardrails with verified citations.

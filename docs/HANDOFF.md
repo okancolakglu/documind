@@ -122,9 +122,10 @@ say: decisions taken in conversation, open issues, and what Phase 5 needs to kno
 
 - **CI has never run on GitHub.** Nothing is pushed. Check the runner times and the
   nightly timeout after the first push (see the Phase 3 notes in ADR-0008).
-- **A wrong number got through (q16: "260" vs the source's "ikiyüzyetmiş" = 270).**
-  `unsupported_numbers` only reports. The proposed fix is in ADR-0005 "Answer preview": Turkish
-  number words → digits, then a downgrade. It is not implemented yet; decide in Phase 5 or 6.
+- **A wrong number got through in the first preview** (q16: "260" against the source's
+  "ikiyüzyetmiş" = 270). **Fixed** by the numeric consistency guard (ADR-0005 item 10;
+  commit "feat: numeric consistency guard"). The guard is deliberately conservative: derived
+  numbers are refused after one repair turn. Watch for false refusals on new questions.
 - **`answerable=true` with hedged non-answers** (q08, q15, b01) pass the guardrails. They are
   an answer-quality problem for the Phase 6 judge.
 - **api-ml + worker-ml do not fit together** in the 7.6 GiB Docker VM (4g + 4g, plus postgres

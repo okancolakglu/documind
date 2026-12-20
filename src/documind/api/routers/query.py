@@ -55,6 +55,8 @@ def to_response(outcome: QueryOutcome, request_id: str | None) -> QueryResponse:
         retrieval_mode=outcome.mode,
         top_rerank_score=outcome.top_rerank_score,
         dropped_citations=len(outcome.dropped),
+        unsupported_numbers=list(outcome.unsupported_numbers),
+        numeric_repair_attempted=outcome.numeric_repair_attempted,
         llm_called=outcome.llm_called,
         timings=outcome.timings_ms,
         usage=usage,

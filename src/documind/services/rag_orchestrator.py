@@ -24,6 +24,7 @@ from documind.core.errors import LLMSchemaError, NotFoundError
 from documind.core.logging import get_logger
 from documind.domain.entities import (
     CacheStatus,
+    ChatMessage,
     GuardDecision,
     GuardrailVerdict,
     RetrievalMode,
@@ -89,6 +90,7 @@ class QueryOutcome:
     injection_score: float = 0.0
     injection_rules: tuple[str, ...] = ()
     raw_answer: str | None = None  # the LLM's own text, also when it was refused (eval only)
+    numeric_repair_attempted: bool = False  # the output guard's one numeric repair turn ran
     timings_ms: dict[str, float] = field(default_factory=dict)
 
 
@@ -133,6 +135,7 @@ class StructlogQuerySink:
             dropped_citations=len(outcome.dropped),
             dropped_reasons=[d.reason for d in outcome.dropped],
             unsupported_numbers=list(outcome.unsupported_numbers),
+            numeric_repair_attempted=outcome.numeric_repair_attempted,
             injection_score=outcome.injection_score,
             injection_rules=list(outcome.injection_rules),
             timings_ms=outcome.timings_ms,
@@ -157,6 +160,28 @@ class OrchestratorSettings:
     evidence_threshold: float
     not_found_message: str
     blocked_message: str
+    numeric_mismatch_message: str = "Yanıttaki sayılar kaynaklarla doğrulanamadı."
+
+
+NUMERIC_REPAIR_INSTRUCTION = (
+    "Your answer contains numbers that do not appear in the sources you cited: {numbers}. "
+    "Every number in the answer must appear in a cited source, as digits or as words. Do not "
+    "compute new numbers; state the figures exactly as the sources give them. If the sources do "
+    "not contain the number, set answerable to false. Return the complete JSON object again."
+)
+
+
+def numeric_repair_messages(
+    messages: Sequence[ChatMessage], answer: LLMAnswer, numbers: Sequence[str]
+) -> list[ChatMessage]:
+    """The original conversation, the model's answer, and one correction naming the numbers."""
+    return [
+        *messages,
+        ChatMessage(role="assistant", content=answer.model_dump_json()),
+        ChatMessage(
+            role="user", content=NUMERIC_REPAIR_INSTRUCTION.format(numbers=", ".join(numbers))
+        ),
+    ]
 
 
 class RAGOrchestrator:
@@ -274,7 +299,37 @@ class RAGOrchestrator:
 
         async with watch.stage("output_guard"):
             checked = self._output_guard.check(result.value, prompt, question)
-        base = replace(base, verdict=checked.verdict, dropped=checked.dropped)
+
+        if checked.verdict is GuardrailVerdict.NUMERIC_MISMATCH:
+            # One repair turn (ADR-0005): the model is told which numbers are not in its cited
+            # sources. A second mismatch is refused; any other verdict is handled as usual.
+            logger.info("numeric_repair", unsupported_numbers=list(checked.unsupported_numbers))
+            repair = numeric_repair_messages(
+                prompt.messages, result.value, checked.unsupported_numbers
+            )
+            base = replace(base, numeric_repair_attempted=True)
+            async with watch.stage("llm_repair"):
+                try:
+                    repaired = await self._llm.generate_structured(repair, LLMAnswer)
+                except LLMSchemaError:
+                    return replace(base, verdict=GuardrailVerdict.SCHEMA_INVALID)
+            usage = TokenUsage(
+                prompt_tokens=result.usage.prompt_tokens + repaired.usage.prompt_tokens,
+                completion_tokens=result.usage.completion_tokens + repaired.usage.completion_tokens,
+            )
+            result = replace(repaired, usage=usage)
+            base = replace(base, usage=usage, raw_answer=result.value.answer)
+            async with watch.stage("output_guard_repair"):
+                checked = self._output_guard.check(result.value, prompt, question)
+
+        base = replace(
+            base,
+            verdict=checked.verdict,
+            dropped=checked.dropped,
+            unsupported_numbers=checked.unsupported_numbers,
+        )
+        if checked.verdict is GuardrailVerdict.NUMERIC_MISMATCH:
+            return replace(base, answer=self._settings.numeric_mismatch_message)
         if checked.verdict is not GuardrailVerdict.PASSED:
             return base
 
@@ -283,7 +338,6 @@ class RAGOrchestrator:
             answer=result.value.answer,
             answerable=True,
             citations=enrich(checked.citations),
-            unsupported_numbers=checked.unsupported_numbers,
         )
         # Phase 5: only verified answers are written to the cache (ADR-0006).
         if not bypass_cache:

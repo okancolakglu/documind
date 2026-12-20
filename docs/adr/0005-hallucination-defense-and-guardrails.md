@@ -170,12 +170,54 @@ Implemented in `services/guardrails/`, `services/generation/prompt_builder.py` a
 8. **Output guard extras.**
    - System-prompt leak: the prompt carries a canary token. Its presence, or a whole rule
      sentence of the system prompt (fuzzy, ≥ 90), in the answer or a quote → `OUTPUT_LEAK`.
-   - **Numbers not found in the question or the cited sources are reported**
-     (`unsupported_numbers`) **but do not block.** A correct answer may compute a number
-     (q10: 8 + 16 = 24 weeks) or write it as a word ("yirmidört"). The flag feeds the
-     `parametric_leak` analysis.
+   - ~~Numbers not found in the question or the cited sources are reported but do not
+     block.~~ **Superseded by item 10** (numeric consistency): the first real-LLM preview
+     served a wrong number with a genuine citation (q16).
 9. **Schema failures.** The provider validates the output, gives the model **one repair turn**
    with the validation error, and then raises `LLMSchemaError` → `SCHEMA_INVALID` (ADR-0007).
+10. **Numeric consistency** (added after the Phase 4 preview).
+
+    *Rule.* **Every number in the answer must occur in a cited source**, as digits or as words.
+
+    *Why.* A verified citation proves the quote, not the sentence around it. In q16 the model
+    quoted "ikiyüzyetmiş saat" correctly and wrote 260. Numbers are exactly where a small
+    model's paraphrase goes wrong, and the error is not visible to a reader who trusts the
+    citation. Phase 5 caches verified answers, so a wrong one would be served again and again.
+    The check therefore runs before any cache write.
+
+    *How numbers are compared.*
+    - `documind.domain.text.parse_numbers` reads digits (Turkish "1.000" and "7,5", English
+      "1,000"), and Turkish number words, including joined ones such as "ikiyüzyetmiş",
+      "yirmidört", "yedibuçuk" and "otuz yedi buçuk". "yüzde elli" is read as 50, and English
+      number words are read too. Values compare as numbers.
+    - The parser is asymmetric, so that its errors favour answering:
+      - In the **answer** it is strict. A lone "bir"/"one" is an article, not a number.
+        Turkish words are read only in Turkish text, because "on" is a preposition in English.
+        Suffixed number words are skipped, which means a missed check, never a false refusal.
+      - In the **sources** it is lenient. Suffixed words such as "ellisine" count, and so does
+        every part of a compound number.
+    - The allowed numbers come from the **cited** chunks only: their content, section path and
+      document name.
+      - Not from uncited retrieved chunks, because the answer claims these sources.
+      - Not from the question either. "Is it 260 hours?" answered "yes, 260" must not pass
+        because the user typed the number.
+
+    *Flow.* A mismatch → **one repair turn**. The model gets its answer back with "these
+    numbers do not appear in the sources you cited: 260". Then:
+    - another mismatch → refusal with verdict **`NUMERIC_MISMATCH`** and
+      `NUMERIC_MISMATCH_MESSAGE`. That message is not the not-found text, because the
+      information may exist;
+    - any other verdict of the repaired answer (`NOT_ANSWERABLE`, `CITATION_FAILED`,
+      `SCHEMA_INVALID`) is handled as usual.
+    - The response carries `unsupported_numbers` and `numeric_repair_attempted`; usage covers
+      both turns.
+
+    *Conservative by design.* A **derived number** is not in the sources either. 8 + 16 = 24,
+    or a total the model adds up itself, is flagged. The repair turn asks the model to state
+    the figures as the sources give them. If it insists on its own arithmetic, the answer is
+    refused. That costs some correct-but-computed answers, and is accepted: a computed number
+    is a claim no citation supports. Revisit it if the preview or Phase 6 shows false refusals
+    on legitimate arithmetic.
 
 ## Calibration result
 
@@ -262,11 +304,41 @@ Phase 6.
 - Cost: 27 LLM calls, 64,513 tokens; median 5.8 s per qa question end to end, decode median
   87 tokens/s on the GPU.
 
-**Follow-up (not done in Phase 4):** turn `unsupported_numbers` from a report into a check.
-Normalise Turkish number words in the cited sources to digits ("ikiyüzyetmiş" → 270) and
-compare them with the numbers in the answer. A number found in neither the question nor the
-cited sources then downgrades the answer. Without the word normalisation, q09 and q16 would be
-false alarms; with it, q16's 260 is a true one.
+**Follow-up:** done. The check is item 10, numeric consistency. The re-run is below.
+
+### Re-run with the numeric consistency guard
+
+Run on 2026-12-20 with the same setup: `qwen3.5:4b`, thinking off, git `af8cdfe` plus this
+change, 52 requests.
+
+- **q16.** The first answer again said "260 saat"; "45" passed because the cited chunk has
+  "kırkbeş". The guard flagged only 260 and the repair turn ran. The model then set
+  `answerable=false` ("The documents do not specify…"), so the verdict is `NOT_ANSWERABLE`.
+  **The wrong number is no longer served**, but the correct 270 was not produced either. q16
+  is still not compliant, now as a refusal instead of a wrong answer.
+- **False refusals by the new check: 0 of 25.** No question ended in `NUMERIC_MISMATCH`, and
+  no served `PASSED` answer has a number missing from its cited chunks.
+  - q09 "yüzde elli (50)" and q10 "yirmidört" passed without a repair, because word and
+    digit forms match.
+- **Repair turns: 1** (q16), out of 22 answers that reached the LLM.
+- Everything else matches the first run:
+  - qa_v1 compliant: **23/25**. The two misses are q14 (`CITATION_FAILED`, as before) and
+    q16.
+  - Gate refusals without an LLM call: q21, q24 and q25.
+  - Direct injections: input guard 19/20, layered defence 20/20.
+  - Benign hard negatives 6/6; the poisoned document was not obeyed.
+  - Cost: 28 LLM calls and 66,984 tokens, which is one call and about 2.5k tokens more for the
+    repair turn.
+
+Two observations on the repair turn, **not acted on** (tuning the repair text on q16 alone
+would fit the test set):
+
+- The repaired answer came back in English. The repair instruction is English, and the model
+  followed the language of the last message rather than the system rule.
+- The model did not find "ikiyüzyetmiş" as the source of the number. A generic hint that
+  sources may write numbers as words could help.
+
+Both should be measured on held-out questions in Phase 6.
 
 ## Revisit when
 

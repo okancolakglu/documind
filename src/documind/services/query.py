@@ -59,6 +59,7 @@ def build_orchestrator(
             evidence_threshold=settings.evidence_threshold,
             not_found_message=settings.not_found_message,
             blocked_message=settings.blocked_message,
+            numeric_mismatch_message=settings.numeric_mismatch_message,
         ),
         cache=cache,
         sink=sink,

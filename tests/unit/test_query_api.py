@@ -61,6 +61,8 @@ async def test_query_response_shape(client: httpx.AsyncClient, llm: FakeLLMProvi
         "retrieval_mode",
         "top_rerank_score",
         "dropped_citations",
+        "unsupported_numbers",
+        "numeric_repair_attempted",
         "llm_called",
         "timings",
         "usage",
