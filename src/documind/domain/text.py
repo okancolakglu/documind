@@ -47,6 +47,28 @@ def fold_case(text: str, language: FoldLanguage = "neutral") -> str:
     return folded.replace("i" + _COMBINING_DOT_ABOVE, "i")
 
 
+def match_key(text: str) -> str:
+    """Comparison form for fuzzy text matching: NFKC, Turkish case folding, collapsed
+    whitespace (newlines included).
+
+    Turkish folding is applied whatever the language. Matching always folds both sides the same
+    way, so English "I" -> "ı" is harmless there, and Turkish "İ"/"I" fold correctly. The eval
+    relevance rule (ADR-0013) and the citation verifier (ADR-0005) share this function, so a
+    quote is judged by the same rule as gold evidence.
+    """
+    return " ".join(fold_case(text, "tr").split())
+
+
+def strip_punctuation(text: str) -> str:
+    """Replace every Unicode punctuation character with a space and collapse whitespace.
+
+    Models re-punctuate quotes (straight vs curly quotes, dashes, a dropped comma), and PDF
+    text carries hyphenation. None of that changes what was quoted.
+    """
+    cleaned = "".join(" " if unicodedata.category(ch).startswith("P") else ch for ch in text)
+    return " ".join(cleaned.split())
+
+
 def fold_language_for(ts_config: str) -> FoldLanguage:
     """The fold mode that matches a collection's Postgres text-search configuration."""
     return "tr" if ts_config == "turkish" else "neutral"

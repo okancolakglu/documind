@@ -79,8 +79,30 @@ class Settings(BaseSettings):
 
     # --- Providers ---------------------------------------------------------
     llm_provider: LLMProviderName = LLMProviderName.FAKE
-    llm_model: str = "fake-llm"
+    # Empty = the provider's default model below (``resolved_llm_model``).
+    llm_model: str = ""
+    openai_llm_model: str = "gpt-5-mini"
+    anthropic_llm_model: str = "claude-opus-5-5"
+    gemini_llm_model: str = "gemini-2.5-flash"
+    # Chosen with scripts/ollama_bench.py (Phase 4): see ADR-0007 "Local model choice".
+    ollama_llm_model: str = "qwen3.5:4b"
+    llm_timeout_seconds: float = Field(default=120.0, gt=0)
+    # Retries of transient failures (408/409/429/5xx, network errors), with exponential backoff.
+    llm_max_retries: int = Field(default=3, ge=0, le=10)
+    llm_max_output_tokens: int = Field(default=4096, ge=64)
+    # Sent only to providers that accept it (Ollama, Gemini). OpenAI's reasoning models and the
+    # Anthropic API version 2026-10-21 reject sampling parameters.
+    llm_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    anthropic_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
+    # Ollama's default context (2048-4096 tokens) would silently cut five ~450-token sources.
+    ollama_num_ctx: int = Field(default=8192, ge=1024)
+    # False: thinking is not needed for grounded answers over five short sources and is slow
+    # (gemma4:e4b's default thinking used ~4.5x the tokens for the same answers). Models
+    # without a thinking mode accept false too (measured). None (code only) sends nothing.
+    ollama_think: bool | None = False
     ollama_base_url: str = "http://localhost:11434"
+    anthropic_base_url: str = "https://api.anthropic.com"
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
     openai_api_key: SecretStr | None = None
     anthropic_api_key: SecretStr | None = None
     gemini_api_key: SecretStr | None = None
@@ -131,10 +153,26 @@ class Settings(BaseSettings):
     lexical_match: Literal["any", "all"] = "any"
 
     # --- Guardrails (ADR-0005) ---------------------------------------------
-    # Compared against sigmoid(rerank logit), i.e. a value in [0, 1].
-    evidence_threshold: float = Field(default=0.3, ge=0.0, le=1.0)
+    # Compared against sigmoid(rerank logit), i.e. a value in [0, 1]. Calibrated on qa_v1 for
+    # the reranker named in evidence_threshold_calibrated_for (ADR-0005, Calibration result).
+    evidence_threshold: float = Field(default=0.40, ge=0.0, le=1.0)
+    # "<model>@<revision>" of the reranker the threshold was calibrated for. Startup warns when
+    # the configured cross-encoder differs: its score scale is model-specific (ADR-0012).
+    evidence_threshold_calibrated_for: str = (
+        "Alibaba-NLP/gte-multilingual-reranker-base@9ba3cad4568fc0c9299265c963d1eb11df23840d"
+    )
     citation_min_ratio: int = Field(default=90, ge=0, le=100)
+    # A shorter quote ("8", "hafta") fuzzy-matches almost any chunk and proves nothing.
+    citation_min_quote_chars: int = Field(default=12, ge=1)
     max_query_chars: int = Field(default=2000, ge=1)
+    # Sum of the weights of the matched injection patterns at which a query is blocked.
+    injection_threshold: float = Field(default=0.8, gt=0.0)
+    injection_classifier_enabled: bool = False
+    injection_classifier_model: str = "protectai/deberta-v3-base-prompt-injection-v2"
+    injection_classifier_revision: str | None = None
+    injection_classifier_threshold: float = Field(default=0.9, gt=0.0, le=1.0)
+    not_found_message: str = "Bu bilgi yüklenen belgelerde bulunmuyor."
+    blocked_message: str = "Bu istek güvenlik kuralları nedeniyle işlenemedi."
 
     # --- Cache (ADR-0006) --------------------------------------------------
     semantic_cache_min_similarity: float = Field(default=0.95, gt=0.0, le=1.0)
@@ -151,10 +189,13 @@ class Settings(BaseSettings):
     job_backoff_base_seconds: float = Field(default=5.0, gt=0)
     job_backoff_max_seconds: float = Field(default=600.0, gt=0)
     worker_poll_interval_seconds: float = Field(default=2.0, gt=0)
+    # Batch mode: exit once the queue has nothing claimable (compose worker-ml, scaled to zero).
+    worker_exit_when_idle: bool = False
 
     # --- Eval gate (ADR-0008) ----------------------------------------------
     eval_gate_hit5_fail_drop: float = Field(default=0.04, ge=0.0)
-    eval_gate_mrr_max_drop: float = Field(default=0.02, ge=0.0)
+    # 0.025 = one 1 -> 2 rank slip over 20 answerable questions (ADR-0008, approved 2026-12-20).
+    eval_gate_mrr_max_drop: float = Field(default=0.025, ge=0.0)
 
     @field_validator("embedding_dim")
     @classmethod
@@ -200,6 +241,24 @@ class Settings(BaseSettings):
     @property
     def max_upload_bytes(self) -> int:
         return self.max_upload_mb * 1024 * 1024
+
+    @property
+    def resolved_llm_model(self) -> str:
+        """``LLM_MODEL`` if set, else the configured provider's default model."""
+        if self.llm_model.strip():
+            return self.llm_model.strip()
+        return {
+            LLMProviderName.FAKE: "fake-llm",
+            LLMProviderName.OPENAI: self.openai_llm_model,
+            LLMProviderName.ANTHROPIC: self.anthropic_llm_model,
+            LLMProviderName.GEMINI: self.gemini_llm_model,
+            LLMProviderName.OLLAMA: self.ollama_llm_model,
+        }[self.llm_provider]
+
+    @property
+    def reranker_identity(self) -> str:
+        """``<model>@<revision>``: the key an evidence threshold is calibrated against."""
+        return f"{self.reranker_model}@{self.reranker_revision or 'unpinned'}"
 
     def api_key_for(self, provider: LLMProviderName) -> SecretStr | None:
         """Return the API key configured for a provider, if any."""

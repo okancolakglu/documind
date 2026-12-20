@@ -241,15 +241,21 @@ See [ADR-0004](adr/0004-hybrid-retrieval-rrf-rerank.md),
 7. **Cross-encoder rerank** in a worker thread, guarded by a semaphore, keep top-5.
 8. **Evidence gate**: if the max rerank score is below `EVIDENCE_THRESHOLD`, return
    "Bu bilgi yüklenen belgelerde bulunmuyor." **without calling the LLM**. The score is the
-   sigmoid of the rerank logit, so it lies in [0, 1]. The provisional default is 0.3, calibrated
-   in Phase 4 (ADR-0005). In the `vector` and `hybrid` modes there is no rerank score, and the
-   gate only checks that at least one candidate exists. This also acts as the
-   retrieval-score-based scope check.
+   sigmoid of the rerank logit, so it lies in [0, 1]. The default is **0.40**, calibrated in
+   Phase 4 on qa_v1 for one reranker model and revision (ADR-0005 "Calibration result"). The
+   API logs a warning at startup if the configured reranker differs from that identity. In the
+   `vector` and `hybrid` modes there is no rerank score, so the gate only checks that at least
+   one candidate exists. Those modes rely on layers 2 and 3 alone. This also acts as the
+   retrieval-score-based scope check. Verdicts: `NO_EVIDENCE` (gate),
+   `BLOCKED_INPUT`, `NOT_ANSWERABLE`, `CITATION_FAILED`, `SCHEMA_INVALID`, `OUTPUT_LEAK`,
+   `PASSED` (ADR-0005, Phase 4 amendments).
 9. **LLM** with vendor-native structured output; sources are shown only as `[S1]..[S5]` inside
    data delimiters; the model returns `answerable`, `answer`, and `citations[{source_id, quote}]`.
-10. **Output guard**: schema validation, `answerable` check, citation verification
-    (rapidfuzz `partial_ratio >= 90` against the cited chunk). Invalid citations are dropped; if
-    none remain, the answer is refused.
+10. **Output guard**: system-prompt leak check (canary), `answerable` check, citation
+    verification (`match_key` normalisation, rapidfuzz `partial_ratio >= 90` against the cited
+    chunk, quotes stay verbatim in the source language). Invalid citations are dropped; if none
+    remain, the answer is refused. Numbers absent from the question and the sources are
+    reported (`unsupported_numbers`), not blocked.
 11. **Citation enrichment** on the server: document name and pages come from the DB, never from
     the LLM.
 12. **Cache write** (L1 + L2) only for answers that passed guardrails with verified citations.
@@ -512,7 +518,7 @@ CREATE INDEX ix_ingestion_jobs_queued_run_after
 CREATE TABLE chunks (
     id              uuid        PRIMARY KEY DEFAULT gen_random_uuid(),
     document_id     uuid        NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
-    collection_id   uuid        NOT NULL,                    -- deliberate denormalization: filter without JOIN
+    collection_id   uuid        NOT NULL,                    -- deliberate denormalization: filter without JOIN (ADR-0014: PK join for tie-break only)
     chunk_index     integer     NOT NULL,
     content         text        NOT NULL,
     section_path    text,                                    -- e.g. "2 Policy > 2.3 Remote work"
@@ -581,8 +587,10 @@ CREATE TABLE eval_runs (
 - **Filtered vector search** (`WHERE collection_id = :c`) uses pgvector 0.8's
   `hnsw.iterative_scan` (set with `SET LOCAL` inside the query transaction, together with
   `hnsw.ef_search`), so a selective collection filter does not starve the top-k result.
-- `chunks` contains **only chunks of READY documents** (ADR-0002), so the hot path needs no JOIN
-  on `documents.status`.
+- `chunks` contains **only chunks of READY documents** (ADR-0002), so the hot path never filters
+  on `documents.status`. It joins `documents` by primary key only for the stable tie-break key
+  `content_sha256` (ADR-0014). Measured at 100k chunks, that JOIN costs nothing on the vector
+  query and about 0.8% on the lexical query.
 - `to_tsvector(regconfig, text)` is immutable, which is what allows the generated `tsv` column to
   use the per-row `ts_config`. The lexical query uses the same config, and folds the query with
   the same `fold_case` as the indexed text (ADR-0011):
@@ -631,14 +639,17 @@ Lookup (DIALECT 2): a KNN 1 query pre-filtered by the three tags. RediSearch ret
 | `EMBEDDING_MODEL` / `EMBEDDING_DIM` | `BAAI/bge-m3` / `1024` | embeddings, migration |
 | `RERANKER_MODEL` / `RERANKER_REVISION` | `Alibaba-NLP/gte-multilingual-reranker-base` / `9ba3cad…` (ADR-0012) | reranker |
 | `RERANKER_MAX_LENGTH` | 512 (query + passage tokens; 256 truncates chunks, ADR-0012) | reranker |
-| `LLM_PROVIDER` / `LLM_MODEL` | `ollama` in dev | generation |
+| `LLM_PROVIDER` / `LLM_MODEL` | `ollama` in dev; empty `LLM_MODEL` = provider default (`OLLAMA_LLM_MODEL` `qwen3.5:4b`, ADR-0007) | generation |
+| `LLM_TIMEOUT_SECONDS` / `LLM_MAX_RETRIES` | 120 / 3 (429/5xx/529, backoff + jitter) | LLM adapters |
+| `OLLAMA_NUM_CTX` / `OLLAMA_THINK` | 8192 / false | Ollama adapter |
 | `JUDGE_PROVIDER` / `JUDGE_MODEL` | must differ from generator; added in Phase 6 | evals |
 | `VECTOR_TOP_K` / `LEXICAL_TOP_K` | 50 / 50 | retrieval |
 | `RRF_K` / `FUSION_TOP_K` / `RERANK_TOP_K` | 60 / 20 / 5; `RERANK_TOP_K <= FUSION_TOP_K` | retrieval |
 | `LEXICAL_MATCH` | `any` (OR of query terms; `all` = AND, for measurement) | lexical search |
 | `RERANK_CONCURRENCY` | small integer, semaphore size | reranker |
-| `EVIDENCE_THRESHOLD` | 0.3, on the sigmoid of the rerank logit, provisional until the Phase 4 calibration | evidence gate |
-| `CITATION_MIN_RATIO` | 90, the rapidfuzz `partial_ratio` threshold | citation verifier |
+| `EVIDENCE_THRESHOLD` | 0.40 on the sigmoid of the rerank logit; calibrated for `EVIDENCE_THRESHOLD_CALIBRATED_FOR` (ADR-0005) | evidence gate |
+| `INJECTION_THRESHOLD` / `INJECTION_CLASSIFIER_ENABLED` | 0.8 / false | input guard |
+| `CITATION_MIN_RATIO` / `CITATION_MIN_QUOTE_CHARS` | 90 (rapidfuzz `partial_ratio`) / 12 | citation verifier |
 | `SEMANTIC_CACHE_MIN_SIMILARITY` | 0.95 | L2 cache |
 | `CACHE_TTL_SECONDS` | 86400 | L1/L2 cache |
 | `CHUNK_TARGET_TOKENS` / `CHUNK_OVERLAP_RATIO` | 450 / 0.15 | chunker |

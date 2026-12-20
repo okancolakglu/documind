@@ -10,6 +10,11 @@ from documind.providers.factory import (
     build_providers,
     build_token_counter,
 )
+from documind.providers.llm.anthropic import AnthropicLLMProvider
+from documind.providers.llm.fake import FakeLLMProvider
+from documind.providers.llm.gemini import GeminiLLMProvider
+from documind.providers.llm.ollama import OllamaLLMProvider
+from documind.providers.llm.openai import OpenAILLMProvider
 from tests.conftest import make_settings
 
 
@@ -23,20 +28,34 @@ def test_default_settings_build_fakes(tmp_path: object) -> None:
 
 
 @pytest.mark.parametrize(
-    ("builder", "overrides", "phase"),
+    ("overrides", "expected", "model"),
     [
-        (build_llm_provider, {"llm_provider": "ollama"}, "Phase 4"),
-        (build_llm_provider, {"llm_provider": "openai", "openai_api_key": "k"}, "Phase 4"),
-        (build_llm_provider, {"llm_provider": "anthropic", "anthropic_api_key": "k"}, "Phase 4"),
-        (build_llm_provider, {"llm_provider": "gemini", "gemini_api_key": "k"}, "Phase 4"),
+        ({"llm_provider": "ollama"}, OllamaLLMProvider, "qwen3.5:4b"),
+        ({"llm_provider": "openai", "openai_api_key": "k"}, OpenAILLMProvider, "gpt-5-mini"),
+        (
+            {"llm_provider": "anthropic", "anthropic_api_key": "k"},
+            AnthropicLLMProvider,
+            "claude-opus-5-5",
+        ),
+        (
+            {"llm_provider": "gemini", "gemini_api_key": "k", "llm_model": "gemini-x"},
+            GeminiLLMProvider,
+            "gemini-x",
+        ),
+        ({}, FakeLLMProvider, "fake-llm"),
     ],
 )
-def test_unimplemented_providers_name_their_phase(
-    builder: object, overrides: dict[str, object], phase: str
+def test_llm_providers_are_selected_by_settings(
+    overrides: dict[str, object], expected: type, model: str
 ) -> None:
-    assert callable(builder)
-    with pytest.raises(NotImplementedError, match=phase):
-        builder(make_settings(**overrides))
+    provider = build_llm_provider(make_settings(**overrides))
+    assert isinstance(provider, expected)
+    assert isinstance(provider, LLMProvider)
+    assert provider.model_name == model
+
+
+def test_injection_classifier_is_off_by_default() -> None:
+    assert build_providers(make_settings()).injection_classifier is None
 
 
 @pytest.mark.parametrize(

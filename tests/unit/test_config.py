@@ -16,13 +16,14 @@ def test_defaults_match_the_architecture() -> None:
         20,
         5,
     )
-    assert s.evidence_threshold == 0.3
+    assert s.evidence_threshold == 0.40
+    assert s.evidence_threshold_calibrated_for == s.reranker_identity
     assert s.citation_min_ratio == 90
     assert s.semantic_cache_min_similarity == 0.95
     assert s.cache_ttl_seconds == 86_400
     assert s.embedding_dim == 1024
     assert (s.chunk_target_tokens, s.chunk_overlap_ratio) == (450, 0.15)
-    assert (s.eval_gate_hit5_fail_drop, s.eval_gate_mrr_max_drop) == (0.04, 0.02)
+    assert (s.eval_gate_hit5_fail_drop, s.eval_gate_mrr_max_drop) == (0.04, 0.025)
     assert s.llm_provider is LLMProviderName.FAKE
 
 

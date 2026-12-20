@@ -1,6 +1,6 @@
 # ADR-0007: Provider-agnostic ports with vendor-native structured output
 
-- **Status:** Accepted
+- **Status:** Accepted (amended in Phase 4: LLM adapters over raw HTTP, retry and repair contract, injection-classifier port)
 - **Date:** 2026-12-19
 - **Related:** [ADR-0005](0005-hallucination-defense-and-guardrails.md), [ADR-0008](0008-observability-and-evaluation.md)
 
@@ -135,6 +135,73 @@ fits, and Pydantic models fit structurally. `runtime_checkable` lets tests asser
 - Contract tests run the same test suite against every adapter that can run offline (fake, and
   Ollama in an optional local job); vendor adapters get unit tests with recorded/mocked HTTP.
 - import-linter contract: only `providers.factory` imports concrete adapters.
+
+## Phase 4 amendments
+
+1. **LLM adapters use raw httpx, no vendor SDK**, like the embedding adapters of Phase 2.
+   One small module per vendor builds the request and maps the response; the shared base
+   (`providers/llm/_base.py`) holds everything else. Reasons: no SDK has to agree with our
+   retry policy (SDKs retry on their own), token usage and error mapping are explicit, and
+   respx mocks the exact HTTP exchange in tests. Cost: we track API changes ourselves.
+2. **Native structured output per vendor**:
+
+   | vendor | endpoint | mechanism | schema preparation |
+   |---|---|---|---|
+   | OpenAI | `POST /chat/completions` | `response_format: {type: json_schema, strict: true}` | refs inlined; every object closed, every property required |
+   | Anthropic | `POST /v1/messages`, `anthropic-version: 2026-10-21` | `output_config.format: {type: json_schema}` | refs inlined; objects closed; string/number bounds removed |
+   | Gemini | `POST /models/{m}:generateContent` | `responseMimeType: application/json` + `responseSchema` | OpenAPI subset: no `additionalProperties`, `const` → `enum` |
+   | Ollama | `POST /api/chat` | `format: <JSON schema>` | refs inlined |
+
+   - Anthropic was checked against the current documentation. `output_config.format` is the
+     canonical parameter; the old top-level `output_format` is deprecated. Forced tool use is
+     rejected by the current models, so tool use is not the mechanism. API version 2026-10-21
+     rejects `temperature`, `top_p` and `top_k`, so none is sent; depth is set with
+     `output_config.effort` (`ANTHROPIC_EFFORT`, default `medium`). For models that support it,
+     the server-side refusal fallback (`fallbacks: "default"`, beta header
+     `server-side-fallback-2026-07-01`) is enabled. A remaining `stop_reason: "refusal"` is a
+     `ProviderError`.
+   - OpenAI's reasoning models reject a non-default `temperature`, so none is sent.
+   - Ollama gets `num_ctx` (`OLLAMA_NUM_CTX`, default 8192) explicitly. Its default context
+     silently truncates the prompt from the front, which would cut the system prompt.
+3. **Common contract** (all adapters):
+   - timeout `LLM_TIMEOUT_SECONDS`;
+   - retries (tenacity) for network errors, timeouts and HTTP 408/409/429/5xx/529:
+     exponential backoff with jitter, `Retry-After` honoured up to 60 s, at most
+     `LLM_MAX_RETRIES` retries; other 4xx fail at once;
+   - the output is always validated again with the Pydantic schema;
+   - **one repair turn**: the model gets its invalid output and the validation error back once.
+     A second failure raises `LLMSchemaError`. More turns multiply cost for a model that is
+     unlikely to recover, and the orchestrator turns the error into a refusal;
+   - usage is summed over the repair turn, and latency covers retries and repair.
+4. **Model defaults** are settings: `OPENAI_LLM_MODEL`, `ANTHROPIC_LLM_MODEL`,
+   `GEMINI_LLM_MODEL`, `OLLAMA_LLM_MODEL`; `LLM_MODEL` overrides them.
+5. **`InjectionClassifier` port** for the optional input-guard classifier (ADR-0005), with a
+   transformers adapter (lazy import, `ml` extra) and a fake. It is selected in the factory and
+   is `None` unless `INJECTION_CLASSIFIER_ENABLED`.
+6. **Live tests** (`-m live`) call a real provider only with `DOCUMIND_LIVE=1` and are excluded
+   in CI by marker.
+7. **Local model choice** (`OLLAMA_LLM_MODEL=qwen3.5:4b`, `OLLAMA_THINK=false`), measured
+   with `scripts/ollama_bench.py` on Ollama 0.40.25. The machine has an RTX 5060 Laptop GPU
+   (8 GB VRAM), and Ollama ran all three models 100% on the GPU. The task bench was two fixed
+   prompts (Turkish source, and English source with a Turkish answer), 2 runs each.
+
+   | model | TR / EN prompt tokens, same paragraph | tokens per TR word | prefill t/s | decode t/s | task: valid, verified quote, Turkish | s/answer | host RAM used |
+   |---|---|---|---|---|---|---|---|
+   | **qwen3.5:4b** (think off) | 102 / 79 (1.29) | 1.96 | 1798 | 41 (echo), 93 (task) | 4/4, 4/4, 4/4 | 1.8 | ~0.7 GB |
+   | gemma4:e4b (default thinking) | 97 / 82 (1.18) | 1.87 | 2482 | 179 (task) | 4/4, 4/4, 4/4 | 4.5 (~800 tokens) | ~2.5 GB |
+   | gemma4:e4b (think off) | | | | 148 (task) | 4/4, 4/4, 4/4 | 1.3 | ~3.4 GB |
+   | qwen2.5:7b-instruct | 118 / 79 (1.49) | 2.27 | 2341 | 70 | 4/4, 4/4, 4/4 | 2.4 | ~0.7 GB |
+
+   - All three passed the small task bench.
+   - gemma4:e4b is the fastest with thinking off and has the most efficient Turkish tokenizer.
+     But it took the most host RAM, which is the binding constraint here (15.6 GB, about 3 GB
+     free next to Docker). Its llama-server also crashed once (`0xc0000409`, stack buffer
+     overrun) on the warm-up call with `think=false`.
+   - qwen2.5:7b uses 15% more tokens than qwen3.5 for the same Turkish text, and is slower.
+   - qwen3.5:4b's thinking is turned off: it is not needed for grounded answers over five short
+     sources. Models without a thinking mode accept `think=false` too (measured), so the
+     default is safe for any model.
+   - The unused models were removed (`ollama rm`; models directory 14 GB → 3.1 GB).
 
 ## Revisit when
 

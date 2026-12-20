@@ -46,7 +46,7 @@ jobs:
           enable-cache: true
           python-version: "3.12"
       - run: uv sync --locked
-      - run: uv run pytest -m "not integration" --cov --cov-report=term-missing
+      - run: uv run pytest -m "not integration and not live" --cov --cov-report=term-missing
 
   integration:
     name: Integration tests (testcontainers)
@@ -59,7 +59,7 @@ jobs:
           python-version: "3.12"
       - run: uv sync --locked
       # Docker is preinstalled on ubuntu-latest; testcontainers starts Postgres and Redis.
-      - run: uv run pytest -m integration -rs
+      - run: uv run pytest -m "integration and not live" -rs
 
   # Tier 1 of the retrieval gate (ADR-0008): small multilingual embedding, no reranker, the
   # same 4-PDF corpus and 25 questions. Deterministic (stable tie-breaks, pinned revisions), so

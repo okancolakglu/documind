@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 from rapidfuzz import fuzz
 
-from documind.domain.text import fold_case, normalize
+from documind.domain.text import match_key
 
 MIN_PARTIAL_RATIO = 85.0
 
@@ -33,9 +33,8 @@ class GoldEvidence:
 
 
 def canonical(text: str) -> str:
-    """Comparison form. Turkish folding is applied to every language: it runs on both sides of
-    each comparison, so English "I" -> "ı" is harmless, and Turkish "İ"/"I" fold correctly."""
-    return " ".join(fold_case(normalize(text), "tr").split())
+    """Comparison form, shared with the citation verifier (``documind.domain.text.match_key``)."""
+    return match_key(text)
 
 
 def evidence_score(evidence: str, chunk_text: str) -> float:

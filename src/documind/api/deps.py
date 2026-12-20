@@ -19,6 +19,8 @@ from documind.providers.factory import Providers
 from documind.services.collections import CollectionService
 from documind.services.documents import DocumentService
 from documind.services.ingestion.upload import UploadService
+from documind.services.query import build_orchestrator
+from documind.services.rag_orchestrator import PostgresDocumentCatalog, RAGOrchestrator
 from documind.services.readiness import ReadinessService, default_checks
 from documind.services.retrieval.backend import PostgresSearchBackend
 from documind.services.retrieval.hybrid import HybridRetriever, RetrievalSettings
@@ -108,3 +110,18 @@ def get_search_service(container: ContainerDep, retriever: RetrieverDep) -> Sear
 
 
 SearchServiceDep = Annotated[SearchService, Depends(get_search_service)]
+
+
+def get_orchestrator(
+    container: ContainerDep, settings: SettingsDep, retriever: RetrieverDep
+) -> RAGOrchestrator:
+    return build_orchestrator(
+        settings,
+        retriever=retriever,
+        llm=container.providers.llm,
+        classifier=container.providers.injection_classifier,
+        catalog=PostgresDocumentCatalog(container.session_factory),
+    )
+
+
+OrchestratorDep = Annotated[RAGOrchestrator, Depends(get_orchestrator)]

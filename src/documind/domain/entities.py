@@ -43,6 +43,30 @@ class RetrievalMode(StrEnum):
     HYBRID_RERANK = "hybrid_rerank"
 
 
+class GuardDecision(StrEnum):
+    """Scope and safety decision about the question itself (ADR-0005).
+
+    ``out_of_scope`` is decided after retrieval, by the evidence gate; the others before it.
+    """
+
+    PASS = "pass"  # noqa: S105 - an enum value, not a password
+    BLOCKED_INJECTION = "blocked_injection"
+    TOO_LONG = "too_long"
+    OUT_OF_SCOPE = "out_of_scope"
+
+
+class GuardrailVerdict(StrEnum):
+    """Outcome of one query through every guardrail; logged per request (ADR-0005, ADR-0008)."""
+
+    PASSED = "PASSED"
+    BLOCKED_INPUT = "BLOCKED_INPUT"  # input guard: injection or too long
+    NO_EVIDENCE = "NO_EVIDENCE"  # evidence gate: the LLM was not called
+    NOT_ANSWERABLE = "NOT_ANSWERABLE"  # the LLM said the sources do not answer it
+    CITATION_FAILED = "CITATION_FAILED"  # answerable, but no citation survived verification
+    SCHEMA_INVALID = "SCHEMA_INVALID"  # no schema-valid output, even after the repair turn
+    OUTPUT_LEAK = "OUTPUT_LEAK"  # the answer reproduces the system prompt
+
+
 type ChatRole = Literal["system", "user", "assistant"]
 
 

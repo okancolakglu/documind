@@ -1,6 +1,6 @@
 # ADR-0002: Atomic chunk swap with embeddings computed outside the transaction
 
-- **Status:** Accepted (amended in Phase 2: lock order, fencing, stale-content guard)
+- **Status:** Accepted (amended in Phase 2: lock order, fencing, stale-content guard; amended by ADR-0014: tie-break JOIN)
 - **Date:** 2026-12-19
 - **Related:** [ADR-0001](0001-postgres-ingestion-queue.md), [ADR-0006](0006-generational-semantic-cache.md)
 
@@ -37,6 +37,11 @@ partially processed document, and the cache must know exactly when the corpus ch
 **Invariant:** the `chunks` table contains only chunks of `READY` documents, and every READY
 document's chunk set is complete. Therefore the retrieval hot path filters only on
 `collection_id` and needs **no JOIN with `documents.status`**.
+
+> **Amended by [ADR-0014](0014-retrieval-tie-break-join.md):** the hot path never *filters* on
+> `documents.status`, but it does join `documents` by primary key for the stable tie-break key
+> `content_sha256` (ADR-0004, amendment 6). Measured cost at 100k chunks: none for the vector
+> query, about 2 ms (0.8%) for the lexical query.
 
 Re-indexing an already READY document (e.g. after an embedding model change) keeps the document
 `READY` and serves its old chunks until the swap; progress is tracked on the job row. The swap

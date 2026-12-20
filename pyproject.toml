@@ -20,6 +20,8 @@ dependencies = [
     "anyio>=4.6",
     "pymupdf>=1.25",
     "tiktoken>=0.8",
+    "rapidfuzz>=3.9",
+    "tenacity>=9.0",
 ]
 
 [project.optional-dependencies]
@@ -45,7 +47,7 @@ dev = [
     "import-linter>=2.1",
     "testcontainers[postgres,redis]>=4.8",
     "pymupdf-fonts>=1.0.5",
-    "rapidfuzz>=3.9",
+    "respx>=0.22",
 ]
 
 [build-system]
@@ -105,6 +107,7 @@ module = [
     "sentence_transformers.*",
     "torch.*",
     "pymupdf.*",
+    "transformers.*",
 ]
 ignore_missing_imports = true
 
@@ -122,6 +125,7 @@ addopts = "-ra --strict-markers"
 markers = [
     "integration: needs Docker (testcontainers: Postgres + pgvector, Redis)",
     "corpus: needs the public PDFs from scripts/download_corpus.py (skipped if absent)",
+    "live: calls a real LLM (Ollama or a paid API); runs only with DOCUMIND_LIVE=1, never in CI",
 ]
 
 [tool.coverage.run]
@@ -204,5 +208,6 @@ forbidden_modules = [
     "documind.providers.reranker",
     "documind.providers.storage",
     "documind.providers.tokenizers",
+    "documind.providers.classifiers",
 ]
 allow_indirect_imports = true

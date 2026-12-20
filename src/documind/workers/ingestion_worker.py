@@ -125,6 +125,20 @@ class IngestionWorker:
             log.info("job_finished", result=repr(result))
         return True
 
+    async def run_until_idle(self, stop: anyio.Event) -> int:
+        """Process jobs until none can be claimed, then return how many were processed.
+
+        The batch mode of the compose ``worker-ml`` job (scaled to zero between ingestions).
+        A job waiting for its backoff (``run_after`` in the future) is not claimable, so it
+        stays queued for the next run; so does a job whose lease is still held elsewhere.
+        """
+        logger.info("worker_started", worker_id=self.worker_id, mode="until_idle")
+        processed = 0
+        while not stop.is_set() and await self.run_once():
+            processed += 1
+        logger.info("worker_idle_exit", worker_id=self.worker_id, processed=processed)
+        return processed
+
     async def run_forever(self, stop: anyio.Event) -> None:
         logger.info("worker_started", worker_id=self.worker_id)
         while not stop.is_set():
@@ -247,7 +261,10 @@ async def main(settings: Settings | None = None) -> int:
             )
             stop = anyio.Event()
             _install_signal_handlers(stop)
-            await worker.run_forever(stop)
+            if settings.worker_exit_when_idle:
+                await worker.run_until_idle(stop)
+            else:
+                await worker.run_forever(stop)
         finally:
             await providers.aclose()
     finally:

@@ -4,14 +4,19 @@ Production-grade **Hybrid RAG + Guardrails + Automated Evaluation** for enterpri
 Every architectural decision is recorded: see [docs/architecture.md](docs/architecture.md) and
 the ADRs in [docs/adr/](docs/adr/).
 
-> Status: **Phase 3 (Retrieval + evaluation) complete.**
+> Status: **Phase 4 (Generation + guardrails) complete.**
 >
 > - Ingestion: Postgres job queue, structure-aware chunking, atomic chunk swap.
 > - Hybrid retrieval: pgvector HNSW + Postgres full-text search, RRF, cross-encoder rerank.
-> - Debug endpoint: `/v1/search`, which is off in prod.
+> - `POST /v1/query`: grounded answers with verified citations. The defence has three layers:
+>   an evidence gate, the model's `answerable` flag, and citation verification. There are
+>   also input and output guards
+>   ([ADR-0005](docs/adr/0005-hallucination-defense-and-guardrails.md)).
+> - LLM adapters for Ollama, OpenAI, Anthropic and Gemini, with vendor-native structured
+>   output ([ADR-0007](docs/adr/0007-provider-agnostic-ports.md)).
 > - Reproducible retrieval evaluation with a two-tier CI gate.
 >
-> Generation and guardrails arrive in Phase 4 (see the roadmap in [CLAUDE.md](CLAUDE.md)).
+> Cache and observability arrive in Phase 5 (see the roadmap in [CLAUDE.md](CLAUDE.md)).
 
 ## Quick start (Docker)
 
@@ -29,7 +34,32 @@ curl http://localhost:8000/health   # liveness  -> {"status":"ok"}
 curl http://localhost:8000/ready    # readiness -> Postgres, pgvector, Redis checks (503 if any fails)
 ```
 
-Optional local LLM: `docker compose --profile ollama up`.
+The default stack uses fake embeddings, a fake reranker and a fake LLM. `/v1/query` works end
+to end and refuses every question. Use it to check the wiring, not answer quality.
+
+### Real models (profile `ml`)
+
+```bash
+docker compose --profile ml up --build -d   # migrate-ml + api-ml on :8001 (bge-m3 + gte)
+# upload documents to http://localhost:8001/v1/collections/{id}/documents, then:
+docker compose --profile ml run --rm worker-ml   # batch ingestion job: drains the queue, exits
+```
+
+- **`api-ml`** answers queries. It holds bge-m3 for query embeddings and the gte reranker.
+  Measured memory: `mem_limit 4g`; at 3g it is OOM-killed under 5 parallel queries.
+- **`worker-ml` is a batch ingestion job, a worker scaled to zero.** `up` does not start it.
+  `run` starts it, it processes every claimable job, and it exits (`WORKER_EXIT_WHEN_IDLE`).
+  It needs up to 4g while it runs. With 7.6 GiB of Docker memory, api-ml and a resident
+  worker-ml do not fit together, so the worker only exists while there is something to ingest.
+  A job waiting for its retry backoff stays queued for the next run.
+- **The LLM is Ollama, running natively on the host** (`ML_OLLAMA_BASE_URL`, default
+  `host.docker.internal:11434`). It is outside the Docker memory budget. The default model is
+  `qwen3.5:4b` with thinking off ([ADR-0007](docs/adr/0007-provider-agnostic-ports.md),
+  "Local model choice").
+- The `ml` services use their own database, `documind_ml`. Chunks embedded with different
+  models never share one index.
+
+Optional Ollama in Docker instead: `docker compose --profile ollama up`.
 
 ## Local development
 
@@ -103,6 +133,11 @@ uv run python -m evals.gate check --report evals/reports/<ts>/report.json \
 The runner creates a throwaway database (`documind_eval_<ts>`) and drops it afterwards. It
 ingests the corpus through the production pipeline and writes `report.json` and `summary.md`
 to `evals/reports/<ts>/`.
+
+Answer-level preview with a real LLM (local Ollama; never in CI):
+`uv run python -m evals.preview --provider ollama`. See
+[ADR-0005](docs/adr/0005-hallucination-defense-and-guardrails.md) "Answer preview" for the
+last run.
 
 CI runs two tiers ([ADR-0008](docs/adr/0008-observability-and-evaluation.md)):
 

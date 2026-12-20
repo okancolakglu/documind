@@ -67,6 +67,8 @@ in an ADR and must be defensible.
 - Postgres text-search config is **per collection**: `simple` | `turkish` | `english`
 - LLM: **Ollama** in development; **OpenAI or Anthropic** for eval/demo
 - The **judge model is always different from the generator model**
+- Evidence threshold **0.40**, calibrated for the pinned reranker identity (`EVIDENCE_THRESHOLD_CALIBRATED_FOR`); changing the reranker model or revision means re-calibrating (`evals.tools.calibrate_gate`). The API warns at startup on a mismatch
+- Local LLM: `qwen3.5:4b` via native Ollama on the host, `OLLAMA_THINK=false` (ADR-0007)
 
 Not used, by decision (see [ADR-0007](docs/adr/0007-provider-agnostic-ports.md)): LiteLLM, LangChain.
 
@@ -143,15 +145,16 @@ Full details: [docs/architecture.md](docs/architecture.md) and the ADRs.
 | [0002](docs/adr/0002-atomic-chunk-swap.md) | Embeddings computed outside the transaction, then one short transaction (document locked first, job fenced, stale-sha guard) swaps chunks, sets READY, bumps `corpus_version` |
 | [0003](docs/adr/0003-structure-aware-chunking.md) | Structure-aware recursive chunking (~450 tokens, ~15% overlap) with contextual chunk headers |
 | [0004](docs/adr/0004-hybrid-retrieval-rrf-rerank.md) | Vector top-50 + lexical top-50 (any-match) concurrently on two sessions, RRF k=60, rerank, top-5; stable tie-breaks (document hash, chunk index, list order). Top-30 superseded by 0012 |
-| [0005](docs/adr/0005-hallucination-defense-and-guardrails.md) | Evidence gate, `answerable` flag, citation verification; input/output guardrails, delimited context |
+| [0005](docs/adr/0005-hallucination-defense-and-guardrails.md) | Evidence gate (rerank score >= 0.40, calibrated for the pinned gte; vector/hybrid only check a candidate exists), `answerable` flag, citation verification (verbatim source-language quotes, `match_key` + partial_ratio >= 90); weighted TR/EN input guard (+ optional classifier), output guard (canary leak check); `S1..S5` delimited sources |
 | [0006](docs/adr/0006-generational-semantic-cache.md) | L1 exact + L2 semantic cache with generational keys (collection, corpus_version, prompt_version) |
-| [0007](docs/adr/0007-provider-agnostic-ports.md) | Protocol ports with vendor-native structured output; no LiteLLM/LangChain |
+| [0007](docs/adr/0007-provider-agnostic-ports.md) | Protocol ports with vendor-native structured output; no LiteLLM/LangChain. Phase 4: raw httpx adapters, tenacity retries (429/5xx/529), one repair turn then `LLMSchemaError`; local default `qwen3.5:4b`, thinking off (measured) |
 | [0008](docs/adr/0008-observability-and-evaluation.md) | structlog + `query_logs` stage timings/cost; ablation eval A/B/C with a deterministic two-tier retrieval gate: PR = MiniLM A/B, nightly = production models A/B/C; fail on Hit@5 drop >= 0.04 or MRR drop > 0.025, or a changed setup fingerprint |
 | [0009](docs/adr/0009-readiness-checks-schema-version.md) | `/ready` also checks that `alembic_version` equals the code's Alembic head; mismatch or missing → 503. The worker runs the same check at startup and exits 1 on mismatch |
 | [0010](docs/adr/0010-upload-validation-and-streaming.md) | Uploads streamed through python-multipart: size enforced while reading (reverse proxy = 1st line, app = 2nd), magic bytes + extension + MIME must agree, NFC file names; same bytes → existing doc 200, same name → new version |
 | [0011](docs/adr/0011-turkish-case-folding.md) | Lexical text is case-folded in the app (`fold_case`, Turkish I/ı İ/i rules) into `search_text`; `tsv` is built from it and queries use the same fold. Measured: Postgres maps "IŞIK" → "işik" |
 | [0012](docs/adr/0012-reranker-model-and-budget.md) | Reranker = gte-multilingual-reranker-base (native code, pinned), 20 candidates, max_length 512, float32 on CPU; chosen from a 3-model × N × max_length matrix (selection bias noted, re-validated in Phase 6) |
 | [0013](docs/adr/0013-evaluation-dataset-and-relevance.md) | Frozen, committed corpus (4 PDFs, SHA-256); relevance = same document + overlapping physical pages + fuzzy evidence match; `gold_match` any/all, coverage nDCG, `expected_behavior` answer/abstain/abstain_or_qualified |
+| [0014](docs/adr/0014-retrieval-tie-break-join.md) | Retrieval JOINs `documents` by primary key for the stable tie-break key `content_sha256` (never a status filter); measured at 100k chunks: vector no difference, lexical +0.8% |
 
 ---
 
@@ -181,6 +184,12 @@ uv run python -m evals.runner --stage retrieval --embedding minilm --configs vec
     --database-url ...                 # PR tier (no reranker)
 uv run python -m evals.gate check --report evals/reports/<ts>/report.json \
     --baseline evals/baselines/retrieval_baseline.json   # or retrieval_baseline.minilm.json
+uv run python -m evals.tools.calibrate_gate --report evals/reports/<nightly>/report.json  # gate threshold (ADR-0005)
+uv run python -m evals.preview --provider ollama   # qa_v1 + injection through /v1/query, real LLM (never in CI)
+uv run python scripts/ollama_bench.py --models qwen3.5:4b --think off   # local model comparison
+DOCUMIND_LIVE=1 uv run pytest -m live              # live LLM tests (Ollama by default; never in CI)
+docker compose --profile ml up --build -d          # api-ml (8001) with bge-m3 + gte, own DB documind_ml
+docker compose --profile ml run --rm worker-ml     # batch ingestion job: drains the queue, then exits
 ```
 
 ### Local environment notes
@@ -191,6 +200,11 @@ uv run python -m evals.gate check --report evals/reports/<ts>/report.json \
   short path with `UV_PROJECT_ENVIRONMENT=%USERPROFILE%\.venvs\documind`. Phase 1 did not need
   it: `.venv` in the project works.
 - `.gitattributes` forces LF line endings, because the Docker image and CI run on Linux.
+- **Memory budget:** Docker Desktop has 7.6 GiB. `api-ml` needs 4g (measured), and so does an
+  ML worker. **`worker-ml` is therefore a batch ingestion job, a worker scaled to zero**: it is
+  not started by `up`, `run` drains the queue and exits (`WORKER_EXIT_WHEN_IDLE=true`). The
+  Docker VM memory is not raised (user decision, 2026-12-20). Ollama runs natively on the
+  host, on the GPU (RTX 5060 Laptop, 8 GB VRAM), outside the Docker budget.
 - Integration tests and `docker compose` need a running Docker daemon. Without one, the
   integration tests are skipped, not failed.
 - The compose project is named **`documind-rag`** (top-level `name:` in docker-compose.yml), so
@@ -208,7 +222,7 @@ uv run python -m evals.gate check --report evals/reports/<ts>/report.json \
 - [x] **Phase 1: Foundation** — uv project, settings/logging/errors, app factory + lifespan, health endpoint, Docker Compose (Postgres+pgvector, Redis), Alembic with the full schema, domain entities + ports, fake providers, CI (ruff, mypy, import-linter, unit tests).
 - [x] **Phase 2: Ingestion** — collections/documents API, file storage, parsers, structure-aware chunker, Postgres job queue worker (SKIP LOCKED, lease, backoff), embeddings, atomic chunk swap.
 - [x] **Phase 3: Retrieval + eval dataset** — vector, lexical, RRF fusion, cross-encoder rerank, retrieval modes A/B/C, eval corpus + `qa_v1.jsonl`, Hit@k/MRR/nDCG, retrieval baseline and CI gate.
-- [ ] **Phase 4: Generation + Guardrails** — prompt builder, LLM providers with native structured output, evidence gate, `answerable` flag, citation verifier, input/output guards, query endpoint.
+- [x] **Phase 4: Generation + Guardrails** — prompt builder, LLM providers with native structured output, evidence gate, `answerable` flag, citation verifier, input/output guards, query endpoint.
 - [ ] **Phase 5: Cache + Observability** — L1 exact + L2 semantic cache with generational invalidation, rate limiting, request_id/structured logs, `query_logs` stage timings, token and cost accounting, P95/hit-rate SQL.
 - [ ] **Phase 6: Eval + UI + Polish** — LLM-judge metrics and abstention accuracy, eval runner reports, nightly workflow, Streamlit UI, README, demo script.
   - Note: the judge settings (`JUDGE_PROVIDER`, `JUDGE_MODEL`) and the settings validation **judge ≠ generator** are added in this phase. They were deliberately left out of Phase 1.

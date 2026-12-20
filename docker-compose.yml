@@ -22,6 +22,30 @@ x-app: &app
       required: false
   environment: *app-env
 
+x-app-ml-env: &app-ml-env
+  DATABASE_URL: postgresql+asyncpg://documind:documind@postgres:5432/documind_ml
+  REDIS_URL: redis://redis:6379/1
+  EMBEDDING_PROVIDER: sentence_transformers
+  EMBEDDING_REVISION: ${EMBEDDING_REVISION:-5617a9f61b028005a4858fdac845db406aefb181}
+  RERANKER_PROVIDER: cross_encoder
+  LLM_PROVIDER: ${ML_LLM_PROVIDER:-ollama}
+  OLLAMA_BASE_URL: ${ML_OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+  TOKENIZERS_PARALLELISM: "false"
+
+x-app-ml: &app-ml
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+    args:
+      INSTALL_ML: "true"
+  image: documind:ml
+  env_file:
+    - path: .env
+      required: false
+  environment: *app-ml-env
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -104,6 +128,66 @@ services:
       postgres:
         condition: service_healthy
 
+  # --- Real models: docker compose --profile ml up --build -----------------------------------
+  # bge-m3 embeddings + the gte reranker (ADR-0012) in an INSTALL_ML image, next to the default
+  # fake-model stack. They use their own database (documind_ml): chunks embedded by different
+  # models must never share one index. The LLM stays outside the containers (Ollama on the host
+  # by default), so it is not part of the memory budget below.
+  migrate-ml:
+    <<: *app-ml
+    profiles: ["ml"]
+    command: ["sh", "-c", "python -m documind.db.bootstrap && alembic upgrade head"]
+    restart: "no"
+    healthcheck:
+      disable: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api-ml:
+    <<: *app-ml
+    profiles: ["ml"]
+    ports:
+      - "${API_ML_HOST_PORT:-8001}:8000"
+    # Measured with scripts/measure_api_memory.py (bge-m3 + gte, fake LLM, 3 waves of 5 parallel
+    # /v1/query): cgroup memory.current 2374 MiB at startup, 3399 MiB idle after a warm-up,
+    # memory.peak 5045 MiB under load without a limit. At 4g all 15 queries passed (the kernel
+    # reclaims page cache of the mmapped weights; p50 10.6 s vs 12.7 s); at 3g the container was
+    # OOM-killed (exit 137) after 5. api-ml + worker-ml (4g + 4g) exceed Docker Desktop's 7.6 GiB
+    # here, so worker-ml is a batch ingestion job scaled to zero (see below and the README).
+    mem_limit: ${API_MEM_LIMIT:-4g}
+    volumes:
+      - api_storage_ml:/app/data/storage
+      - hf_cache:/app/.cache/huggingface
+    depends_on:
+      migrate-ml:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+
+  # Batch ingestion job, scaled to zero: `--profile ml up` does not start it. After uploading
+  # documents to api-ml, run it once; it drains the queue and exits (README "Real models"):
+  #   docker compose --profile ml run --rm worker-ml
+  worker-ml:
+    <<: *app-ml
+    profiles: ["ml-ingest"]
+    command: ["python", "-m", "documind.workers.ingestion_worker"]
+    restart: "no"
+    environment:
+      <<: *app-ml-env
+      EMBEDDING_BATCH_SIZE: ${WORKER_EMBEDDING_BATCH_SIZE:-8}
+      WORKER_EXIT_WHEN_IDLE: "true"
+    mem_limit: ${WORKER_MEM_LIMIT:-4g}
+    stop_grace_period: 60s
+    healthcheck:
+      disable: true
+    volumes:
+      - api_storage_ml:/app/data/storage
+      - hf_cache:/app/.cache/huggingface
+    depends_on:
+      migrate-ml:
+        condition: service_completed_successfully
+
   # Optional local LLM: docker compose --profile ollama up
   ollama:
     image: ollama/ollama
@@ -116,5 +200,6 @@ services:
 volumes:
   postgres_data:
   api_storage:
+  api_storage_ml:
   hf_cache:
   ollama_models:

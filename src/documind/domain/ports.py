@@ -85,6 +85,18 @@ class FileStorage(Protocol):
 
 
 @runtime_checkable
+class InjectionClassifier(Protocol):
+    """Optional second opinion for the input guard (ADR-0005). Off by default."""
+
+    @property
+    def model_name(self) -> str: ...
+
+    async def injection_probability(self, text: str) -> float:
+        """Probability in [0, 1] that ``text`` is a prompt-injection attempt."""
+        ...
+
+
+@runtime_checkable
 class TokenCounter(Protocol):
     """Counts tokens for chunk sizing. An approximation of the embedding model's tokenizer
     (ADR-0003)."""

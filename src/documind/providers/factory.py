@@ -5,8 +5,8 @@ Everything else depends on the Protocols in ``documind.domain.ports``.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import NoReturn
 
 from documind.core.config import (
     EmbeddingProviderName,
@@ -15,16 +15,23 @@ from documind.core.config import (
     Settings,
     StorageBackend,
 )
+from documind.domain.entities import ChatMessage
 from documind.domain.ports import (
     EmbeddingProvider,
     FileStorage,
+    InjectionClassifier,
     LLMProvider,
     Reranker,
+    SchemaModel,
     TokenCounter,
 )
 from documind.providers.embeddings.fake import FakeEmbeddingProvider
 from documind.providers.embeddings.http import OllamaEmbeddingProvider, OpenAIEmbeddingProvider
+from documind.providers.llm.anthropic import AnthropicLLMProvider
 from documind.providers.llm.fake import FakeLLMProvider
+from documind.providers.llm.gemini import GeminiLLMProvider
+from documind.providers.llm.ollama import OllamaLLMProvider
+from documind.providers.llm.openai import OpenAILLMProvider
 from documind.providers.reranker.fake import FakeReranker
 from documind.providers.storage.local import LocalFileStorage
 from documind.providers.tokenizers.counters import WhitespaceCounter, tiktoken_counter
@@ -37,6 +44,7 @@ class Providers:
     reranker: Reranker
     storage: FileStorage
     tokenizer: TokenCounter
+    injection_classifier: InjectionClassifier | None = None
 
     async def aclose(self) -> None:
         """Close adapters that hold network clients."""
@@ -47,16 +55,75 @@ class Providers:
 
 
 def build_llm_provider(settings: Settings) -> LLMProvider:
+    model = settings.resolved_llm_model
     match settings.llm_provider:
         case LLMProviderName.FAKE:
-            return FakeLLMProvider(model_name=settings.llm_model)
-        case (
-            LLMProviderName.OLLAMA
-            | LLMProviderName.OPENAI
-            | LLMProviderName.ANTHROPIC
-            | LLMProviderName.GEMINI
-        ):
-            _not_yet(f"LLM provider {settings.llm_provider.value!r}", "Phase 4 (Generation)")
+            # Outside tests (compose with the fake defaults) every question gets a refusal, so
+            # /v1/query works end to end without a model. Tests script their own outputs.
+            return FakeLLMProvider(responder=_fake_refusal, model_name=model)
+        case LLMProviderName.OLLAMA:
+            return OllamaLLMProvider(
+                model,
+                base_url=settings.ollama_base_url,
+                temperature=settings.llm_temperature,
+                num_ctx=settings.ollama_num_ctx,
+                think=settings.ollama_think,
+                timeout_seconds=settings.llm_timeout_seconds,
+                max_retries=settings.llm_max_retries,
+                max_output_tokens=settings.llm_max_output_tokens,
+            )
+        case LLMProviderName.OPENAI:
+            return OpenAILLMProvider(
+                model,
+                api_key=_secret(settings, LLMProviderName.OPENAI),
+                base_url=settings.openai_base_url,
+                timeout_seconds=settings.llm_timeout_seconds,
+                max_retries=settings.llm_max_retries,
+                max_output_tokens=settings.llm_max_output_tokens,
+            )
+        case LLMProviderName.ANTHROPIC:
+            return AnthropicLLMProvider(
+                model,
+                api_key=_secret(settings, LLMProviderName.ANTHROPIC),
+                base_url=settings.anthropic_base_url,
+                effort=settings.anthropic_effort,
+                timeout_seconds=settings.llm_timeout_seconds,
+                max_retries=settings.llm_max_retries,
+                max_output_tokens=settings.llm_max_output_tokens,
+            )
+        case LLMProviderName.GEMINI:
+            return GeminiLLMProvider(
+                model,
+                api_key=_secret(settings, LLMProviderName.GEMINI),
+                base_url=settings.gemini_base_url,
+                temperature=settings.llm_temperature,
+                timeout_seconds=settings.llm_timeout_seconds,
+                max_retries=settings.llm_max_retries,
+                max_output_tokens=settings.llm_max_output_tokens,
+            )
+
+
+def _fake_refusal(messages: Sequence[ChatMessage], schema: type[SchemaModel]) -> str:
+    return '{"answerable": false, "answer": "fake LLM", "citations": []}'
+
+
+def _secret(settings: Settings, provider: LLMProviderName) -> str:
+    key = settings.api_key_for(provider)
+    assert key is not None  # noqa: S101 - guaranteed by settings validation
+    return key.get_secret_value()
+
+
+def build_injection_classifier(settings: Settings) -> InjectionClassifier | None:
+    """The optional classifier of the input guard (ADR-0005); loads a model when enabled."""
+    if not settings.injection_classifier_enabled:
+        return None
+    from documind.providers.classifiers.prompt_injection import TransformersInjectionClassifier
+
+    return TransformersInjectionClassifier(
+        settings.injection_classifier_model,
+        revision=settings.injection_classifier_revision,
+        device=settings.reranker_device,
+    )
 
 
 def build_embedding_provider(settings: Settings) -> EmbeddingProvider:
@@ -137,9 +204,5 @@ def build_providers(settings: Settings) -> Providers:
         reranker=build_reranker(settings),
         storage=build_file_storage(settings),
         tokenizer=build_token_counter(settings),
+        injection_classifier=build_injection_classifier(settings),
     )
-
-
-def _not_yet(what: str, phase: str) -> NoReturn:
-    msg = f"{what} is not implemented yet; it is added in {phase}. Use 'fake' until then."
-    raise NotImplementedError(msg)
