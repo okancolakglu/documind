@@ -203,7 +203,15 @@ Implemented in `services/guardrails/`, `services/generation/prompt_builder.py` a
         because the user typed the number.
 
     *Flow.* A mismatch → **one repair turn**. The model gets its answer back with "these
-    numbers do not appear in the sources you cited: 260". Then:
+    numbers do not appear in the sources you cited: 260".
+    - The instruction is **written in the question's language** (`looks_turkish`) and
+      **repeats the system rule**: answer in the question's language, quotes verbatim in the
+      source's.
+    - It deliberately gives **no hint** that sources may spell numbers as words
+      ("ikiyüzyetmiş"). That hint is measured on held-out questions in Phase 6 before it is
+      added.
+
+    Then:
     - another mismatch → refusal with verdict **`NUMERIC_MISMATCH`** and
       `NUMERIC_MISMATCH_MESSAGE`. That message is not the not-found text, because the
       information may exist;
@@ -330,15 +338,18 @@ change, 52 requests.
   - Cost: 28 LLM calls and 66,984 tokens, which is one call and about 2.5k tokens more for the
     repair turn.
 
-Two observations on the repair turn, **not acted on** (tuning the repair text on q16 alone
-would fit the test set):
+Two observations on the repair turn:
 
-- The repaired answer came back in English. The repair instruction is English, and the model
-  followed the language of the last message rather than the system rule.
-- The model did not find "ikiyüzyetmiş" as the source of the number. A generic hint that
-  sources may write numbers as words could help.
-
-Both should be measured on held-out questions in Phase 6.
+- **Language, fixed afterwards** (commit "fix: keep repair turn in the question's
+  language"). The repaired answer came back in English: the repair instruction was English,
+  and the model followed the language of the last message rather than the system rule. The
+  instruction is now in the question's language and repeats the rule. This is a design defect
+  of the instruction, not tuning to q16. It is covered by fake-LLM tests; the preview was not
+  re-run.
+- **Number-word hint, deferred to Phase 6.** The model did not recognise "ikiyüzyetmiş" as the
+  source of the number. A generic hint ("sources may write numbers as words") could help, but
+  adding it after looking only at q16 would fit the test set. Measure it on held-out
+  questions first.
 
 ## Revisit when
 

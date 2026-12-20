@@ -31,6 +31,7 @@ from documind.domain.entities import (
     TokenUsage,
 )
 from documind.domain.ports import LLMProvider
+from documind.domain.text import looks_turkish
 from documind.observability.stopwatch import Stopwatch
 from documind.repositories import collection_repo, document_repo
 from documind.schemas.query import LLMAnswer
@@ -163,24 +164,40 @@ class OrchestratorSettings:
     numeric_mismatch_message: str = "Yanıttaki sayılar kaynaklarla doğrulanamadı."
 
 
-NUMERIC_REPAIR_INSTRUCTION = (
-    "Your answer contains numbers that do not appear in the sources you cited: {numbers}. "
-    "Every number in the answer must appear in a cited source, as digits or as words. Do not "
-    "compute new numbers; state the figures exactly as the sources give them. If the sources do "
-    "not contain the number, set answerable to false. Return the complete JSON object again."
-)
+# The repair turn is written in the question's language and repeats the system rule on the
+# answer language. In the first preview an English-only instruction made the repaired answer to a
+# Turkish question come back in English: the model followed the last message, not the rule.
+# Deliberately no hint that sources may spell numbers as words: that is measured on held-out
+# questions in Phase 6 (ADR-0005, item 10).
+NUMERIC_REPAIR_INSTRUCTIONS = {
+    "tr": (
+        "Cevabın, atıf yaptığın kaynaklarda geçmeyen sayılar içeriyor: {numbers}. Cevaptaki her "
+        "sayı, atıf yapılan bir kaynakta rakamla ya da yazıyla geçmelidir. Yeni sayı hesaplama; "
+        "rakamları kaynakların verdiği biçimde aktar. Kaynaklar bu sayıyı içermiyorsa "
+        'answerable alanını false yap. "answer" alanını sorunun dilinde, yani Türkçe yaz; '
+        "alıntılar kaynağın kendi dilinde, birebir kalsın. JSON nesnesinin tamamını yeniden döndür."
+    ),
+    "en": (
+        "Your answer contains numbers that do not appear in the sources you cited: {numbers}. "
+        "Every number in the answer must appear in a cited source, as digits or as words. Do not "
+        "compute new numbers; state the figures exactly as the sources give them. If the sources "
+        'do not contain the number, set answerable to false. Write "answer" in the language of '
+        "the question, English; quotes stay verbatim in their source's language. Return the "
+        "complete JSON object again."
+    ),
+}
 
 
 def numeric_repair_messages(
-    messages: Sequence[ChatMessage], answer: LLMAnswer, numbers: Sequence[str]
+    messages: Sequence[ChatMessage], answer: LLMAnswer, numbers: Sequence[str], question: str
 ) -> list[ChatMessage]:
-    """The original conversation, the model's answer, and one correction naming the numbers."""
+    """The original conversation, the model's answer, and one correction naming the numbers,
+    in the question's language."""
+    instruction = NUMERIC_REPAIR_INSTRUCTIONS["tr" if looks_turkish(question) else "en"]
     return [
         *messages,
         ChatMessage(role="assistant", content=answer.model_dump_json()),
-        ChatMessage(
-            role="user", content=NUMERIC_REPAIR_INSTRUCTION.format(numbers=", ".join(numbers))
-        ),
+        ChatMessage(role="user", content=instruction.format(numbers=", ".join(numbers))),
     ]
 
 
@@ -305,7 +322,7 @@ class RAGOrchestrator:
             # sources. A second mismatch is refused; any other verdict is handled as usual.
             logger.info("numeric_repair", unsupported_numbers=list(checked.unsupported_numbers))
             repair = numeric_repair_messages(
-                prompt.messages, result.value, checked.unsupported_numbers
+                prompt.messages, result.value, checked.unsupported_numbers, question
             )
             base = replace(base, numeric_repair_attempted=True)
             async with watch.stage("llm_repair"):

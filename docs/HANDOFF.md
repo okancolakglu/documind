@@ -126,6 +126,14 @@ say: decisions taken in conversation, open issues, and what Phase 5 needs to kno
   "ikiyüzyetmiş" = 270). **Fixed** by the numeric consistency guard (ADR-0005 item 10;
   commit "feat: numeric consistency guard"). The guard is deliberately conservative: derived
   numbers are refused after one repair turn. Watch for false refusals on new questions.
+  - The repair turn is written in the question's language and repeats the language rule
+    ("fix: keep repair turn in the question's language"). The first re-run answered q16's
+    repair in English. That fix is tested with the fake LLM only; the Ollama preview was
+    **not** re-run after it.
+  - **Phase 6 to-do:** measure a number-word hint in the repair instruction ("sources may write
+    numbers as words", for example "ikiyüzyetmiş") on held-out questions. It was deliberately
+    not added after seeing q16 alone (user decision, 2026-12-20). In the re-run, q16's repair
+    ended in `answerable=false` instead of 270.
 - **`answerable=true` with hedged non-answers** (q08, q15, b01) pass the guardrails. They are
   an answer-quality problem for the Phase 6 judge.
 - **api-ml + worker-ml do not fit together** in the 7.6 GiB Docker VM (4g + 4g, plus postgres

@@ -373,3 +373,49 @@ async def test_numbers_written_as_words_in_the_source_need_no_repair() -> None:
     assert outcome.verdict is GuardrailVerdict.PASSED
     assert not outcome.numeric_repair_attempted
     assert len(llm.calls) == 1
+
+
+def language_following_llm(first: dict[str, Any]) -> FakeLLMProvider:
+    """A model that, like qwen3.5:4b in the preview, answers in the language of the last
+    message: English after an English repair instruction, Turkish after a Turkish one."""
+
+    def respond(messages: tuple[ChatMessage, ...], schema: object) -> dict[str, Any]:
+        last = messages[-1].content
+        if "Türkçe" in last:
+            return llm_output("Toplam yirmidört haftadır.", ("S1", GOOD_QUOTE))
+        return llm_output("The total is twenty-four weeks.", ("S1", GOOD_QUOTE))
+
+    return FakeLLMProvider([first], responder=respond)  # type: ignore[arg-type]
+
+
+async def test_repaired_answer_to_a_turkish_question_stays_turkish() -> None:
+    llm = language_following_llm(llm_output("Toplam 26 haftadır.", ("S1", GOOD_QUOTE)))
+    outcome = await build(llm, tr_retriever()).answer(QUESTION, COLLECTION)
+    repair = llm.calls[1].messages[-1].content
+    assert "Türkçe" in repair  # the system rule on the answer language, repeated
+    assert "atıf yaptığın kaynaklarda geçmeyen sayılar" in repair  # written in Turkish
+    assert "26" in repair
+    assert outcome.verdict is GuardrailVerdict.PASSED
+    assert outcome.answer == "Toplam yirmidört haftadır."
+
+
+async def test_repair_turn_for_an_english_question_is_english() -> None:
+    llm = language_following_llm(llm_output("The total is 26 weeks.", ("S1", GOOD_QUOTE)))
+    outcome = await build(llm, tr_retriever()).answer(
+        "How many weeks is maternity leave in total?", COLLECTION
+    )
+    repair = llm.calls[1].messages[-1].content
+    assert repair.startswith("Your answer contains numbers")
+    assert "language of the question, English" in repair
+    assert outcome.verdict is GuardrailVerdict.PASSED
+    assert outcome.answer == "The total is twenty-four weeks."
+
+
+def test_repair_instruction_has_no_number_word_hint() -> None:
+    # Deliberately left out until Phase 6 measures it on held-out questions (ADR-0005).
+    from documind.services.rag_orchestrator import NUMERIC_REPAIR_INSTRUCTIONS
+
+    for text in NUMERIC_REPAIR_INSTRUCTIONS.values():
+        assert "ikiyüzyetmiş" not in text
+        assert "written as words" not in text
+        assert "yazıyla yazılmış olabilir" not in text
