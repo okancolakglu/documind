@@ -120,6 +120,34 @@ checks:
 Candidate passages come from `python -m evals.tools.candidates`. Every question is checked by
 a person against the PDF, and the baseline is committed only after that check.
 
+`grading_notes` (Phase 6) holds instructions for the grader, for example "a deadline that is
+not in the document is wrong". They are kept out of `reference_answer`, which Context Recall
+splits into claims (ADR-0016).
+
+### Holdout set (Phase 6): `qa_holdout_v1.jsonl`
+
+The model and threshold choices of Phases 3–5 were made while looking at qa_v1, so qa_v1
+numbers carry selection bias. The holdout set re-validates those choices on questions that
+played no part in them.
+
+- 15 questions, same schema and categories: 5 `exact_term`, 4 `semantic`, 3 `multi_section`,
+  3 `unanswerable`. At least one is `topic_exists`, and one or two are `cross_lingual`. The
+  validator picks the composition rule by the dataset's file name.
+- **Authorship:** all 15 questions were written by an AI assistant, from a plain text search of
+  the PDFs, **without seeing any retrieval result**. A person then checked every evidence
+  quote and page against the PDFs. One correction came from that check: the h10 quote is
+  hyphenated in the PDF ("Quick-Start Guides").
+- **Overlap with qa_v1** (same document and page) was checked before the commit:
+  - h14 shares its gold sentence with q18 (İK p28, Md. 53). It was kept on purpose and noted
+    in the row: q18 asks for the whole tier table and the payment rule, while h14 is a
+    paraphrase that must map "four years" onto one tier.
+  - A first h15 draft asked the same question as q22 (breach notification hours, the same
+    topic evidence). It was replaced with a question on KVKK p4 (adequacy decisions), a page
+    no other question uses.
+  - h08 and h10 share a page with q03 and q19, but their evidence sentences are different.
+- The holdout was committed before it was measured, and its numbers are reported separately
+  from qa_v1.
+
 ### Isolation
 
 Each eval run ingests the corpus into its own database, `documind_eval_<timestamp>`. The

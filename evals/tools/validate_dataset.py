@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import sys
 from collections import Counter
+from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
 
@@ -34,6 +35,24 @@ from evals.dataset import GoldEntry, Question, load
 from evals.relevance import MIN_PARTIAL_RATIO, canonical, evidence_score, matched_gold, matches
 
 EXPECTED = {"exact_term": 8, "semantic": 7, "multi_section": 5, "unanswerable": 5}
+
+
+@dataclass(frozen=True, slots=True)
+class Composition:
+    categories: dict[str, int]
+    min_topic_exists: int
+    cross_lingual: tuple[int, int]
+
+
+# Per dataset (file stem). The holdout set keeps qa_v1's proportions at 15 questions.
+COMPOSITIONS = {
+    "qa_v1": Composition(EXPECTED, min_topic_exists=3, cross_lingual=(2, 3)),
+    "qa_holdout_v1": Composition(
+        {"exact_term": 5, "semantic": 4, "multi_section": 3, "unanswerable": 3},
+        min_topic_exists=1,
+        cross_lingual=(1, 2),
+    ),
+}
 MAX_SHARED_RUN = 4
 
 
@@ -121,19 +140,25 @@ def check_behavior(q: Question) -> list[str]:
     return [] if reachable else ["no chunk carries the topic evidence a qualified answer cites"]
 
 
-def check_composition(questions: list[Question]) -> list[str]:
+def check_composition(
+    questions: list[Question], composition: Composition = COMPOSITIONS["qa_v1"]
+) -> list[str]:
     errors = []
     ids = Counter(q.id for q in questions)
     errors += [f"duplicate id {i}" for i, n in ids.items() if n > 1]
     counts = Counter(q.category for q in questions)
-    if dict(counts) != EXPECTED:
-        errors.append(f"composition {dict(counts)} != {EXPECTED}")
+    if dict(counts) != composition.categories:
+        errors.append(f"composition {dict(counts)} != {composition.categories}")
     topic = sum("topic_exists" in q.tags for q in questions if not q.answerable)
-    if topic < 3:
-        errors.append(f"only {topic} 'topic exists, info absent' unanswerables (need >= 3)")
+    if topic < composition.min_topic_exists:
+        errors.append(
+            f"only {topic} 'topic exists, info absent' unanswerables "
+            f"(need >= {composition.min_topic_exists})"
+        )
     cross = sum("cross_lingual" in q.tags for q in questions)
-    if not 2 <= cross <= 3:
-        errors.append(f"{cross} cross_lingual questions (need 2-3)")
+    low, high = composition.cross_lingual
+    if not low <= cross <= high:
+        errors.append(f"{cross} cross_lingual questions (need {low}-{high})")
     return errors
 
 
@@ -169,7 +194,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     questions = load(args.dataset)
-    failures = [f"dataset: {e}" for e in check_composition(questions)]
+    composition = COMPOSITIONS.get(args.dataset.stem, COMPOSITIONS["qa_v1"])
+    failures = [f"dataset: {e}" for e in check_composition(questions, composition)]
     for q in questions:
         failures += [f"{q.id}: {e}" for e in check_question(q)]
     if args.markdown:

@@ -57,6 +57,10 @@ class Question(BaseModel):
     gold_match: GoldMatch | None = None  # None -> DEFAULT_GOLD_MATCH[category]
     expected_behavior: ExpectedBehavior | None = None  # None -> answer / abstain
     notes: str = ""  # reviewer notes, e.g. why a default was overridden
+    # Instructions for the grader, kept out of reference_answer so they never become claims in
+    # Context Recall. Given to the judge only for the abstention and parametric-leak verdicts
+    # (ADR-0016).
+    grading_notes: str = ""
 
     @model_validator(mode="before")
     @classmethod
