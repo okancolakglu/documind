@@ -195,10 +195,22 @@ reports included.
 |---|---|---|
 | `BAAI/bge-m3` | `9a0624b896d81da7492a910ffa53731274b6cf3d` | Same file list and blob hashes as `5617a9f` plus `model.safetensors` (sha256 `993b2248…`). That sha256 equals the `model.safetensors` the authors published on main and deleted on 2024-04-02 (`7b44cab` → `c400e3d`). Tensor-by-tensor against `5617a9f`'s `pytorch_model.bin`: 391 tensors, 567 754 752 float32 values, 0 mismatches. |
 | `Alibaba-NLP/gte-multilingual-reranker-base` | `9ba3cad4568fc0c9299265c963d1eb11df23840d` (unchanged) | `model_type: gte`, native transformers code; `RERANKER_TRUST_REMOTE_CODE=false`. Load logs show requests only to this revision and none to `Alibaba-NLP/new-impl`, the repo that holds the remote code. Remote code is not pinned by the model revision, so enabling it needs its own ADR and a pinned code revision. |
-| `protectai/deberta-v3-base-prompt-injection-v2` (optional classifier, off by default) | `90c9989b1a342275dd0d1a95aad283c04e075671` | The model's main commit of 2026-07-09, ships safetensors. Pinned so an upgrade is a deliberate change; the classifier itself was not re-evaluated. |
+| `protectai/deberta-v3-base-prompt-injection-v2` (optional classifier, off by default) | `90c9989b1a342275dd0d1a95aad283c04e075671` | The model's main commit of 2026-07-09, ships safetensors. Pinned so an upgrade is a deliberate change. Measured at this revision on injection_v1 + qa_v1 ([ADR-0005](0005-hallucination-defense-and-guardrails.md), "Classifier measurement"): +1 direct injection, 3/25 legitimate Turkish questions blocked, so it stays off. |
 
 The eval specs in `evals/runner.py` (bge-m3, MiniLM, the three rerankers) were already full
 SHAs; bge-m3 there now uses `9a0624b`, the same as `EMBEDDING_REVISION`'s new default.
+
+**Fallback.** `9a0624b` is a pull-request commit (the Hub's safetensors conversion bot), not a
+commit on main. If it becomes unreachable (the PR is closed and the ref removed, or the repo is
+rewritten), set `EMBEDDING_REVISION=5617a9f61b028005a4858fdac845db406aefb181`, whose only
+weights file is `pytorch_model.bin`. Its tensors are verified identical to the pinned
+safetensors (391 tensors, 567 754 752 float32 values, 0 mismatches), so retrieval results do
+not change. Not yet exercised: with `5617a9f` transformers first looks for the conversion PR
+again and loads the `.bin` only when that lookup finds nothing; run the nightly eval once on
+the fallback before relying on it. Two costs: the eval baseline fingerprint names the
+revision, so the nightly baseline has to be rewritten (deliberately, with `evals.gate write`, after a run that shows equal metrics), and
+`.bin` is a pickle, so it must be loaded with `weights_only=True` (torch's default since 2.6).
+Keeping a copy of the safetensors file in an artifact store is the stronger fix; future work.
 
 **Re-validation.** The nightly tier (A/B/C, CUDA float16) with `9a0624b`: all 21 metrics equal
 the previous baseline exactly; only the fingerprint's `embedding.revision` changed, so the

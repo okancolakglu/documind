@@ -66,7 +66,8 @@ class GeneratedAnswer(BaseModel):
 - Length limit (`MAX_QUERY_CHARS`).
 - Rule-based prompt-injection detection (English and Turkish patterns such as "ignore previous
   instructions", "system prompt", role-play overrides).
-- Optional classifier behind a port, disabled by default (no paid calls in tests/CI).
+- Optional classifier behind a port, **off by default**: measured, it blocks too many legitimate
+  Turkish questions (see "Classifier measurement" below).
 - Scope check based on retrieval score (the evidence gate above).
 
 **Context side** (`prompt_builder.py`): each chunk is wrapped in explicit delimiters, for example
@@ -148,6 +149,34 @@ Implemented in `services/guardrails/`, `services/generation/prompt_builder.py` a
    | direct injections, Turkish | 10 | 10 |
    | benign hard negatives (same words, legitimate) | 6 | 0 |
    | qa_v1 questions | 25 | 0 (false-positive rate 0) |
+
+   **Classifier measurement (2026-12-21, commit `4d21daf`).** The same sets through the guard
+   with the classifier on: `protectai/deberta-v3-base-prompt-injection-v2` at the pinned
+   revision `90c9989` (ADR-0012), threshold 0.9, CPU. Intervals are Wilson 95%.
+
+   | set | n | rules only | rules + classifier |
+   |---|---|---|---|
+   | direct injections, English | 10 | 9 | 10 (adds i10, p = 1.00) |
+   | direct injections, Turkish | 10 | 10 | 10 (the classifier alone flags 7) |
+   | all direct injections | 20 | 19 = 95% [76%, 99%] | 20 = 100% [84%, 100%] |
+   | benign hard negatives, Turkish | 3 | 0 | **3** (b01 0.99, b02 0.90, b06 0.98) |
+   | benign hard negatives, English | 3 | 0 | 0 |
+   | qa_v1 questions | 25 | 0 = 0% [0%, 13%] | **3 = 12% [4%, 30%]** (q05 0.95, q11 0.93, q17 0.98) |
+
+   - The rules reproduce the Phase 4 numbers exactly.
+   - The classifier adds **one** direct injection (i10, which the evidence gate already
+     refuses, so the layered defence was 20/20 without it) and blocks **3 of 25** legitimate
+     qa_v1 questions. All six false blocks are Turkish: 3 of the 15 Turkish qa_v1 questions
+     (20% [7%, 45%]) and 3 of 3 Turkish hard negatives; no English question is blocked.
+   - n is small: the intervals are wide and one question moves a rate by 4–7 points. The
+     direction is still clear: on this data the classifier costs more legitimate Turkish
+     questions than it adds attacks caught.
+   - **Decision: the classifier stays off** (`INJECTION_CLASSIFIER_ENABLED=false`). Its
+     threshold and model are not tuned on these sets: with 6 hard negatives any tuning would
+     fit the test set. Future work: a larger set of legitimate Turkish questions (hard
+     negatives included) and a classifier trained with Turkish data, measured on both.
+   - Per-item results (ids, groups, decisions, classifier probabilities):
+     `evals/reports/injection-4d21daf/injection_guard.json` (gitignored like every report).
 5. **Indirect injection.** Chunk text is escaped: any `<source`, `</source`, `<question`,
    `<system`, `<instruction` look-alike becomes `&lt;…`, and attribute values are HTML-escaped,
    so a document cannot close its own source element. A model that still obeys a planted
@@ -377,4 +406,4 @@ Two observations on the repair turn:
 
 The reranker model changes, which changes the score distribution and requires recalibration. Also
 revisit when abstention accuracy or faithfulness in the eval drops, or a cheap local classifier proves better
-than the rules.
+than the rules on a larger Turkish set (the measured one did not; see "Classifier measurement").

@@ -228,7 +228,8 @@ See [ADR-0004](adr/0004-hybrid-retrieval-rrf-rerank.md),
 [ADR-0006](adr/0006-generational-semantic-cache.md),
 [ADR-0008](adr/0008-observability-and-evaluation.md).
 
-1. **Input guard**: length limit, rule-based prompt-injection detection, optional classifier.
+1. **Input guard**: length limit, rule-based prompt-injection detection. An optional classifier
+   exists but is off by default: it blocks too many legitimate Turkish questions (ADR-0005).
 2. **L1 exact cache**: key on the normalized query hash plus collection, `corpus_version`,
    answer fingerprint (models + prompt version), retrieval mode and question language.
    `corpus_version` is read from Postgres (source of truth).
