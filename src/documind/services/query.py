@@ -65,6 +65,7 @@ def build_orchestrator(
             blocked_message=settings.blocked_message,
             numeric_mismatch_message=settings.numeric_mismatch_message,
             cache_semantic_mode=settings.cache_semantic_mode,
+            numeric_repair_hint=settings.numeric_repair_number_words_hint,
         ),
         embeddings=embeddings,
         answer_fingerprint=answer_fingerprint(settings),

@@ -229,13 +229,14 @@ class OrchestratorSettings:
     blocked_message: str
     numeric_mismatch_message: str = "Yanıttaki sayılar kaynaklarla doğrulanamadı."
     cache_semantic_mode: str = "shadow"  # off | shadow | on (CACHE_SEMANTIC_MODE)
+    numeric_repair_hint: bool = False  # NUMERIC_REPAIR_NUMBER_WORDS_HINT (experiment)
 
 
 # The repair turn is written in the question's language and repeats the system rule on the
 # answer language. In the first preview an English-only instruction made the repaired answer to a
 # Turkish question come back in English: the model followed the last message, not the rule.
-# Deliberately no hint that sources may spell numbers as words: that is measured on held-out
-# questions in Phase 6 (ADR-0005, item 10).
+# The number-words hint is off by default: it is measured on held-out questions in Phase 6
+# before it may become the default (ADR-0005, item 10).
 NUMERIC_REPAIR_INSTRUCTIONS = {
     "tr": (
         "Cevabın, atıf yaptığın kaynaklarda geçmeyen sayılar içeriyor: {numbers}. Cevaptaki her "
@@ -255,16 +256,36 @@ NUMERIC_REPAIR_INSTRUCTIONS = {
 }
 
 
+NUMBER_WORDS_HINTS = {
+    "tr": (
+        " Kaynaklar sayıları rakam yerine bitişik yazıyla da yazabilir (örneğin "
+        '"ikiyüzyetmiş" = 270, "yedibuçuk" = 7,5); kaynaktaki sayıyı bu biçimde de ara.'
+    ),
+    "en": (
+        " Sources may spell a number as words instead of digits (for example "
+        '"two hundred and seventy" = 270); look for the number in that form too.'
+    ),
+}
+
+
 def numeric_repair_messages(
-    messages: Sequence[ChatMessage], answer: LLMAnswer, numbers: Sequence[str], question: str
+    messages: Sequence[ChatMessage],
+    answer: LLMAnswer,
+    numbers: Sequence[str],
+    question: str,
+    *,
+    number_words_hint: bool = False,
 ) -> list[ChatMessage]:
     """The original conversation, the model's answer, and one correction naming the numbers,
     in the question's language."""
-    instruction = NUMERIC_REPAIR_INSTRUCTIONS["tr" if looks_turkish(question) else "en"]
+    language = "tr" if looks_turkish(question) else "en"
+    instruction = NUMERIC_REPAIR_INSTRUCTIONS[language].format(numbers=", ".join(numbers))
+    if number_words_hint:
+        instruction += NUMBER_WORDS_HINTS[language]
     return [
         *messages,
         ChatMessage(role="assistant", content=answer.model_dump_json()),
-        ChatMessage(role="user", content=instruction.format(numbers=", ".join(numbers))),
+        ChatMessage(role="user", content=instruction),
     ]
 
 
@@ -427,7 +448,11 @@ class RAGOrchestrator:
             # sources. A second mismatch is refused; any other verdict is handled as usual.
             logger.info("numeric_repair", unsupported_numbers=list(checked.unsupported_numbers))
             repair = numeric_repair_messages(
-                prompt.messages, result.value, checked.unsupported_numbers, question
+                prompt.messages,
+                result.value,
+                checked.unsupported_numbers,
+                question,
+                number_words_hint=self._settings.numeric_repair_hint,
             )
             base = replace(base, numeric_repair_attempted=True)
             async with watch.stage("llm_repair"):

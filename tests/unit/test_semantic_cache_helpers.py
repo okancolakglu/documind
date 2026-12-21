@@ -157,3 +157,10 @@ def test_fingerprint_changes_with_any_part_of_the_answer_pipeline() -> None:
     ):
         assert answer_fingerprint(make_settings(**change)) != base, change
     assert set(fingerprint_parts(make_settings())) == {"llm", "reranker", "embedding", "prompt"}
+
+
+def test_number_words_hint_is_part_of_the_fingerprint_only_when_on() -> None:
+    off = make_settings()
+    on = make_settings(numeric_repair_number_words_hint=True)
+    assert "numeric_repair_hint" not in fingerprint_parts(off)  # default keeps old cache keys
+    assert answer_fingerprint(on) != answer_fingerprint(off)

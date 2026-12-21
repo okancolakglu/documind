@@ -197,6 +197,9 @@ class Settings(BaseSettings):
     numeric_mismatch_message: str = (
         "Yanıttaki sayılar kaynaklarla doğrulanamadı; bu soru güvenilir biçimde yanıtlanamıyor."
     )
+    # Experiment (ADR-0005, Phase 6): the numeric repair turn also says that sources may spell a
+    # number as one joined word ("ikiyüzyetmiş" = 270). Off until measured on held-out questions.
+    numeric_repair_number_words_hint: bool = False
 
     # --- Cache (ADR-0006) --------------------------------------------------
     # L2 semantic cache: off = no lookup, no write; shadow = look up and log the would-be hit

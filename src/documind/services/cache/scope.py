@@ -47,7 +47,7 @@ def fingerprint_parts(settings: Settings) -> dict[str, str]:
     Ollama tags are mutable (a re-pull of ``qwen3.5:4b`` may bring new weights); the tag, not the
     digest, is part of the fingerprint. Bump ``PROMPT_VERSION`` after such a re-pull.
     """
-    return {
+    parts = {
         "llm": f"{settings.llm_provider.value}/{settings.resolved_llm_model}",
         "reranker": f"{settings.reranker_provider.value}/{settings.reranker_identity}",
         "embedding": (
@@ -56,6 +56,10 @@ def fingerprint_parts(settings: Settings) -> dict[str, str]:
         ),
         "prompt": settings.prompt_version,
     }
+    # Only when on, so the default keeps every existing fingerprint (and cached answer).
+    if settings.numeric_repair_number_words_hint:
+        parts["numeric_repair_hint"] = "number-words"
+    return parts
 
 
 def answer_fingerprint(settings: Settings) -> str:
