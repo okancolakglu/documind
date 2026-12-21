@@ -44,11 +44,13 @@ jobs:
           enable-cache: true
           python-version: "3.12"
       - run: uv sync --locked --extra ml
+      - name: Model cache key (from the pinned revisions)
+        id: models
+        run: echo "key=$(uv run python -m evals.tools.hf_cache_key --embedding bge-m3 --reranker default)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: .hf
-          # Pinned revisions: EMBEDDINGS["bge-m3"] and RERANKERS[DEFAULT_RERANKER] in evals/runner.py.
-          key: hf-bge-m3-9a0624b-gte-9ba3cad
+          key: ${{ steps.models.outputs.key }}
       - name: Evaluate (A/B/C)
         run: >-
           uv run python -m evals.runner --stage retrieval --embedding bge-m3

@@ -34,6 +34,8 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run mypy src
       - run: uv run mypy evals
+      # Development happens on Windows: also type-check the win32 branches (sys.platform).
+      - run: uv run mypy --platform win32 src evals
       - run: uv run lint-imports
 
   unit:
@@ -89,11 +91,13 @@ jobs:
           enable-cache: true
           python-version: "3.12"
       - run: uv sync --locked --extra ml
+      - name: Model cache key (from the pinned revisions)
+        id: models
+        run: echo "key=$(uv run python -m evals.tools.hf_cache_key --embedding minilm --reranker none)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         with:
           path: .hf
-          # The pinned revision lives in evals/runner.py (EMBEDDINGS["minilm"]).
-          key: hf-minilm-e8f8c211226b894fcb81acc59f3b34ba3efd5f42
+          key: ${{ steps.models.outputs.key }}
       - name: Evaluate
         run: >-
           uv run python -m evals.runner --stage retrieval --embedding minilm
