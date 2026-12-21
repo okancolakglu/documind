@@ -15,6 +15,14 @@ from committed measurements on four public documents (Turkish labour and
 data-protection law, two NIST frameworks). The datasets are small (25 + 15 questions), so the
 results are reported with confidence intervals and their limits.
 
+**Documentation**
+
+- [Architecture](docs/architecture.md): components, query and ingestion paths, schema
+- [ADRs](docs/adr/): every design decision with its alternatives and costs
+- [Results](docs/results/): frozen evaluation runs and measurements
+- [Demo runbook](docs/demo-runbook.md): running the real models on a 16 GB machine
+- [Contributing](CONTRIBUTING.md): rules, definition of done, commands
+
 | | |
 |---|---|
 | ![Documents](docs/images/ui/1-documents.png) | ![Answer with verified citations](docs/images/ui/2a-answered.png) |
@@ -24,36 +32,139 @@ results are reported with confidence intervals and their limits.
 | ![Blocked injection](docs/images/ui/2d-injection.png) | |
 | A prompt injection blocked by the input guard | |
 
-The UI (Streamlit) is a thin HTTP client of the API.
-
 ## Architecture
+
+### Components
 
 ```mermaid
 flowchart LR
-    UI[Streamlit UI] -- HTTP --> API
-    subgraph API[FastAPI]
-        R[routers] --> O[RAG orchestrator]
+    UI["Streamlit UI"] -->|HTTP| API
+    CL["API clients"] -->|HTTP| API
+    API["FastAPI routers<br/>API key check"]
+
+    subgraph SVC["services"]
+        ORCH["RAG orchestrator"]
+        GRD["guardrails<br/>input guard, evidence gate,<br/>output guard, citation verifier"]
+        RET["hybrid retrieval<br/>vector, lexical, RRF, rerank"]
+        GEN["generation<br/>prompt builder"]
+        CACHE["cache<br/>L1 exact, L2 semantic"]
+        UPL["ingestion: upload validation"]
+        PIPE["ingestion pipeline<br/>parse, chunk, embed, chunk swap"]
+        SEC["security<br/>rate limiter"]
     end
-    O --> IG[input guard] --> C1{L1 exact / L2 semantic cache<br/>Redis, generational keys}
-    C1 -- miss --> RET[hybrid retrieval<br/>pgvector HNSW + tsvector, RRF, rerank]
-    RET --> GATE{evidence gate<br/>rerank score ≥ 0.40}
-    GATE -- pass --> LLM[LLM port<br/>Ollama / OpenAI / Anthropic / Gemini / fake]
-    GATE -- fail --> REF[refusal]
-    LLM --> OG[citation verifier + output guard]
-    OG --> RESP[answer + citations]
-    O -. stage timings, tokens, cost .-> QL[(query_logs)]
-    UP[upload] --> Q[(ingestion_jobs<br/>SKIP LOCKED)] --> W[worker: parse, chunk, embed,<br/>atomic chunk swap] --> PG[(Postgres 17 + pgvector)]
-    RET --> PG
+
+    subgraph PROV["providers, chosen only in factory.py"]
+        LLM["LLM<br/>Ollama, OpenAI, Anthropic, Gemini, fake"]
+        EMB["embeddings<br/>bge-m3"]
+        RR["reranker<br/>gte-multilingual-reranker-base"]
+        FS["file storage<br/>local"]
+    end
+
+    WK["ingestion worker"]
+    REPO["repositories<br/>all SQL"]
+    PG[("PostgreSQL 17 + pgvector<br/>documents, chunks, ingestion_jobs, query_logs")]
+    RD[("Redis 8<br/>answer cache, rate-limit counters")]
+
+    API --> ORCH
+    API --> UPL
+    API --> SEC
+    SEC --> RD
+    ORCH --> GRD
+    ORCH --> CACHE
+    ORCH --> RET
+    ORCH --> GEN
+    ORCH --> EMB
+    ORCH --> LLM
+    ORCH --> REPO
+    RET --> RR
+    RET --> REPO
+    CACHE --> RD
+    UPL --> FS
+    UPL --> REPO
+    WK --> PIPE
+    PIPE --> FS
+    PIPE --> EMB
+    PIPE --> REPO
+    REPO --> PG
 ```
 
-**Layers** (Clean Architecture). `domain` (entities, Protocol ports) depends on nothing.
-`services` hold the logic and see only ports. `repositories` hold all SQL. `providers` hold
-the adapters, and `providers/factory.py` is the only place a concrete adapter is chosen.
-Routers parse input, call one service and map the result. **import-linter enforces 7
-contracts in CI**, among them: the domain imports no framework and no other layer, services
-do not import FastAPI or the API, repositories and providers do not import services, the UI
-talks to the API over HTTP only, and no layer depends on the UI. Details:
-[docs/architecture.md](docs/architecture.md).
+### The path of a query
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Client or UI
+    participant A as API
+    participant O as RAG orchestrator
+    participant R as Redis
+    participant E as Embeddings
+    participant H as Hybrid retriever
+    participant P as Postgres + pgvector
+    participant X as Reranker
+    participant L as LLM
+
+    C->>A: POST /v1/query with X-API-Key
+    A->>R: fixed-window rate-limit counter
+    A->>O: question, collection, mode
+    O->>O: input guard (length, injection rules)
+    alt blocked
+        O-->>C: refusal, BLOCKED_INPUT
+    end
+    O->>P: read corpus_version (part of the cache key)
+    O->>R: L1 exact lookup
+    alt L1 hit
+        R-->>O: cached answer
+        O-->>C: answer, EXACT_HIT
+    end
+    O->>E: embed the question once
+    O->>R: L2 semantic lookup (default shadow mode: logged, not served)
+    O->>H: retrieve with the same vector
+    par vector top-50
+        H->>P: HNSW cosine search
+    and lexical top-50
+        H->>P: full-text search on tsvector
+    end
+    H->>H: RRF fusion (k = 60), keep 20
+    H->>X: rerank 20 candidates
+    X-->>H: scores
+    H-->>O: top 5 with rerank scores
+    O->>O: evidence gate, top score ≥ 0.40
+    alt below the threshold
+        O-->>C: refusal, NO_EVIDENCE, no LLM call
+    end
+    O->>L: sources S1..S5, vendor-native structured output
+    L-->>O: answerable, answer, citations with quotes
+    O->>O: output guard, citation verification, numeric check (one repair turn)
+    O->>R: cache write, only PASSED answers with verified citations
+    O-->>C: answer with verified citations
+    O-)P: query_logs row (background writer)
+```
+
+The diagram shows the default mode, `hybrid_rerank`. A refusal at any guardrail
+(`NOT_ANSWERABLE`, `CITATION_FAILED`, `NUMERIC_MISMATCH`) returns before the cache write.
+
+### Ingestion
+
+`POST` upload (size, magic bytes, extension and MIME checked) → document + `ingestion_jobs` row
+in one transaction → worker claims the job with `FOR UPDATE SKIP LOCKED` (lease, heartbeat,
+backoff) → parse, structure-aware chunking, embed outside the transaction → one short
+transaction swaps the chunks, marks the document READY and bumps `corpus_version`, which
+retires every cached answer of that collection.
+
+### Layer rules (import-linter, enforced in CI)
+
+- `domain` (entities, Protocol ports) imports no framework and no other layer.
+- `services` hold the logic and import neither the web layer (FastAPI, `api`) nor the workers.
+- `repositories` (all SQL) and `providers` (adapters) import no services, API or workers, and a
+  concrete adapter is imported only by `providers/factory.py`.
+- The UI talks to the API over HTTP only, and no layer depends on the UI.
+
+These rules are 7 import-linter contracts in `pyproject.toml`; `lint-imports` runs in the CI
+lint job, so a violating import fails the build. Routers hold no business logic: they parse
+input, call one service and map the result (a review rule, not a contract).
+
+**Full architecture: [docs/architecture.md](docs/architecture.md) · Design decisions:
+[docs/adr/](docs/adr/)**
 
 ## Key design decisions
 
