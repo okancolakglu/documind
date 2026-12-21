@@ -242,13 +242,14 @@ async def rerank_matrix(
     *,
     names: Sequence[str],
     fake: bool,
+    device: str = "cpu",
 ) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     for name in names:
         for max_length in MATRIX_MAX_LENGTHS:
             log(f"rerank matrix: {name} max_length={max_length}")
             loaded = time.perf_counter()
-            reranker = build_reranker(name, max_length=max_length, fake=fake)
+            reranker = build_reranker(name, max_length=max_length, fake=fake, device=device)
             load_s = time.perf_counter() - loaded
             await reranker.rerank(
                 "warm up", [h.passage for h in next(iter(candidates.values()))[:4]]
@@ -288,6 +289,7 @@ async def rerank_matrix(
                             "unanswerable": rpt.score_distribution(unanswerable),
                         },
                         "per_question_top_score": top,
+                        "per_question": per_q,  # for paired comparisons between rerankers
                     }
                 )
             del reranker
@@ -362,7 +364,7 @@ async def evaluate(args: argparse.Namespace) -> dict[str, Any]:
                 candidates = {qid: rec.candidates for qid, rec in base.items()}
                 names = ["fake"] if args.fake else args.rerankers
                 report["rerank_matrix"] = await rerank_matrix(
-                    questions, candidates, labels, names=names, fake=args.fake
+                    questions, candidates, labels, names=names, fake=args.fake, device=args.device
                 )
             if isinstance(embeddings, CachedEmbeddings):
                 report["meta"]["embedding_cache"] = {
@@ -532,7 +534,7 @@ def run_meta(args: argparse.Namespace, questions: Sequence[Question]) -> dict[st
         "started": datetime.now(UTC).isoformat(timespec="seconds"),
         "git": git_state(),
         "dataset": {
-            "path": args.dataset.relative_to(EVALS_DIR.parent).as_posix(),
+            "path": args.dataset.resolve().relative_to(EVALS_DIR.parent).as_posix(),
             "sha256": content_sha256(args.dataset),
             "questions": len(questions),
             "answerable": sum(q.answerable for q in questions),
@@ -573,7 +575,12 @@ def write_report(report: dict[str, Any], directory: Path) -> Path:
 
 def parse_args(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--stage", choices=["retrieval"], default="retrieval")
+    parser.add_argument(
+        "--stage",
+        choices=["retrieval", "full"],
+        default="retrieval",
+        help="full: the staged answer-level eval of evals.full (all steps)",
+    )
     parser.add_argument("--configs", default="vector,hybrid,hybrid_rerank")
     parser.add_argument("--embedding", choices=sorted(EMBEDDINGS), default=DEFAULT_EMBEDDING)
     parser.add_argument("--lexical-match", default="any", help="comma list of any,all")
@@ -618,6 +625,12 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None) -> int:
+    argv = sys.argv[1:] if argv is None else argv
+    if "--stage" in argv and argv[argv.index("--stage") + 1 :][:1] == ["full"]:
+        from evals import full
+
+        rest = [a for i, a in enumerate(argv) if a != "--stage" and argv[i - 1] != "--stage"]
+        return full.main(["all", *rest])
     args = parse_args(argv)
     configure_logging("WARNING", json_logs=False)
     report = anyio.run(evaluate, args)

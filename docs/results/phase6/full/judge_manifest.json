@@ -1,0 +1,76 @@
+{
+  "verdicts.jsonl": {
+    "started": "2026-12-21T06:53:19+00:00",
+    "finished": "2026-12-21T07:44:02+00:00",
+    "ollama_version": "0.40.25",
+    "model": "gemma3:12b",
+    "digest": "b92b218582c521ba287f38f1d6057dcd3c6cbff036f13cac97b5d861f5e58ec3",
+    "num_ctx": 4608,
+    "seed": 20261220,
+    "temperature": 0.0,
+    "max_output_tokens": 1024,
+    "keep_alive_seconds": 0,
+    "use_mmap": "not set (Ollama disables mmap on Windows + CUDA)",
+    "num_gpu": "not set (llama.cpp fit chooses the offload)",
+    "flash_attention": "not set: llama-server --flash-attn auto",
+    "kv_cache_type": "default f16 (OLLAMA_KV_CACHE_TYPE unset)",
+    "env_OLLAMA_NUM_PARALLEL": "1",
+    "observed": {
+      "runner_starts": 88,
+      "prompt_cache_saves": 0,
+      "cache_state_lines": [
+        "cache state: 0 prompts, 0.000 MiB ",
+        "cache state: 0 prompts, 0.000 MiB ",
+        "cache state: 0 prompts, 0.000 MiB "
+      ],
+      "offloaded_layers": [
+        "30/49"
+      ],
+      "num_parallel": [
+        "1"
+      ],
+      "num_ctx": [
+        "4608"
+      ],
+      "flash_attention_enabled": true,
+      "mmap_disabled_by_ollama": true
+    }
+  },
+  "verdicts_flip.jsonl": {
+    "started": "2026-12-21T07:44:10+00:00",
+    "finished": "2026-12-21T07:58:33+00:00",
+    "ollama_version": "0.40.25",
+    "model": "gemma3:12b",
+    "digest": "b92b218582c521ba287f38f1d6057dcd3c6cbff036f13cac97b5d861f5e58ec3",
+    "num_ctx": 4608,
+    "seed": 20261220,
+    "temperature": 0.0,
+    "max_output_tokens": 1024,
+    "keep_alive_seconds": 0,
+    "use_mmap": "not set (Ollama disables mmap on Windows + CUDA)",
+    "num_gpu": "not set (llama.cpp fit chooses the offload)",
+    "flash_attention": "not set: llama-server --flash-attn auto",
+    "kv_cache_type": "default f16 (OLLAMA_KV_CACHE_TYPE unset)",
+    "env_OLLAMA_NUM_PARALLEL": "1",
+    "observed": {
+      "runner_starts": 24,
+      "prompt_cache_saves": 0,
+      "cache_state_lines": [
+        "cache state: 0 prompts, 0.000 MiB ",
+        "cache state: 0 prompts, 0.000 MiB ",
+        "cache state: 0 prompts, 0.000 MiB "
+      ],
+      "offloaded_layers": [
+        "30/49"
+      ],
+      "num_parallel": [
+        "1"
+      ],
+      "num_ctx": [
+        "4608"
+      ],
+      "flash_attention_enabled": true,
+      "mmap_disabled_by_ollama": true
+    }
+  }
+}

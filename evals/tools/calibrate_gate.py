@@ -135,11 +135,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--report", type=Path, required=True)
     parser.add_argument("--out", type=Path, default=None, help="write calibration.json/md here")
+    parser.add_argument(
+        "--dataset", type=Path, default=DATASET_PATH, help="the dataset the report was run on"
+    )
     args = parser.parse_args(argv)
 
     report = json.loads(args.report.read_text(encoding="utf-8"))
-    questions = load(DATASET_PATH)
-    dataset_sha = content_sha256(DATASET_PATH)
+    questions = load(args.dataset)
+    dataset_sha = content_sha256(args.dataset)
     if report["meta"]["dataset"]["sha256"] != dataset_sha:
         print("dataset changed since the report was written; re-run the eval", file=sys.stderr)
         return 2

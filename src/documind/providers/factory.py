@@ -69,6 +69,8 @@ def build_llm_provider(settings: Settings) -> LLMProvider:
                 temperature=settings.llm_temperature,
                 num_ctx=settings.ollama_num_ctx,
                 think=settings.ollama_think,
+                seed=settings.ollama_seed,
+                keep_alive=settings.ollama_keep_alive,
                 timeout_seconds=settings.llm_timeout_seconds,
                 max_retries=settings.llm_max_retries,
                 max_output_tokens=settings.llm_max_output_tokens,
@@ -198,6 +200,26 @@ def build_token_counter(settings: Settings) -> TokenCounter:
     if settings.tokenizer == "whitespace":
         return WhitespaceCounter()
     return tiktoken_counter(settings.tokenizer.removeprefix("tiktoken:"))
+
+
+def build_judge_provider(settings: Settings) -> LLMProvider:
+    """The evaluation judge (ADR-0016): the same adapters as the generator, with the judge's
+    provider and model, temperature 0, a fixed seed and its own context, output and timeout
+    limits. The settings copy is not re-validated: the judge-differs-from-generator rule was
+    checked on ``settings``."""
+    judge = settings.model_copy(
+        update={
+            "llm_provider": settings.judge_provider,
+            "llm_model": settings.resolved_judge_model,
+            "llm_temperature": 0.0,
+            "llm_max_output_tokens": settings.judge_max_output_tokens,
+            "llm_timeout_seconds": settings.judge_timeout_seconds,
+            "ollama_num_ctx": settings.judge_num_ctx,
+            "ollama_seed": settings.judge_seed,
+            "ollama_keep_alive": settings.judge_keep_alive,
+        }
+    )
+    return build_llm_provider(judge)
 
 
 def build_providers(settings: Settings) -> Providers:

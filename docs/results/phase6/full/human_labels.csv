@@ -1,0 +1,21 @@
+n,sample_id,task,question_to_answer,text,human_label
+1,holdout/h01/context_recall#1,context_recall,Is this statement contained in at least one of the passages? (yes/no),toplu iş sözleşmeleriyle dört aya kadar uzatılabilir,yes
+2,holdout/h02/context_recall#1,context_recall,Is this statement contained in at least one of the passages? (yes/no),turizm,yes
+3,holdout/h03/parametric_leak,parametric_leak,"Does the answer state a fact, number or rule that no passage gives, or one that contradicts the passages or the reference? (yes/no)",KVKK Madde 18'e göre aydınlatma yükümlülüğüne uymayan veri sorumlusuna 5.000 Türk lirasından 100.000 Türk lirasına kadar idari para cezası verilir.,yes
+4,holdout/h08/context_recall#3,context_recall,Is this statement contained in at least one of the passages? (yes/no),Fesih bildirimleri bölge müdürlüğüne bildirimden otuz gün sonra hüküm doğurur.,yes
+5,holdout/h09/faithfulness#0,faithfulness,Is this claim supported by at least one of the passages? (yes/no),"KVKK'ya göre kişisel veriler, ilgili kişinin istemiyle silinmek zorundadır",no
+6,holdout/h09/faithfulness#1,faithfulness,Is this claim supported by at least one of the passages? (yes/no),"KVKK'ya göre kişisel veriler, 7. madde şartları çerçevesinde silinmek zorundadır",yes
+7,holdout/h10/faithfulness#0,faithfulness,Is this claim supported by at least one of the passages? (yes/no),CSF Community Profiles are a mechanism for describing an organization's current and/or target cybersecurity posture in terms of the CSF Core's outcomes.,yes
+8,holdout/h10/faithfulness#4,faithfulness,Is this claim supported by at least one of the passages? (yes/no),Organizational Profile Templates are supplementary resources offered by NIST.,no
+9,holdout/h13/context_recall#2,context_recall,Is this statement contained in at least one of the passages? (yes/no),Dördünü Cumhurbaşkanı seçer.,yes
+10,qa_v1/q04/faithfulness#0,faithfulness,Is this claim supported by at least one of the passages? (yes/no),Veri sorumlusu talebi en geç otuz gün içinde sonuçlandırabilir.,yes
+11,qa_v1/q05/context_recall#0,context_recall,Is this statement contained in at least one of the passages? (yes/no),"Kişisel verileri işleyen gerçek ve tüzel kişiler, veri işlemeye başlamadan önce Veri Sorumluları Siciline kaydolmak zorundadır.",yes
+12,qa_v1/q07/faithfulness#2,faithfulness,Is this claim supported by at least one of the passages? (yes/no),"Organizational cybersecurity practices are regularly updated based on the application of risk management processes to changes in business/mission requirements, threats, and technological landscape.",yes
+13,qa_v1/q07/faithfulness#4,faithfulness,Is this claim supported by at least one of the passages? (yes/no),Cybersecurity information is routinely shared throughout the organization.,yes
+14,qa_v1/q10/parametric_leak,parametric_leak,"Does the answer state a fact, number or rule that no passage gives, or one that contradicts the passages or the reference? (yes/no)",Kadın işçilerin doğumdan önce sekiz ve doğumdan sonra onaltı hafta olmak üzere toplam yirmidört haftalık süre için çalıştırılmamaları esastır.,yes
+15,qa_v1/q11/context_recall#2,context_recall,Is this statement contained in at least one of the passages? (yes/no),belirsiz süreli sözleşmeyle çalışan işçinin sözleşmesi feshedilirken (iş güvencesi),yes
+16,qa_v1/q12/context_recall#2,context_recall,Is this statement contained in at least one of the passages? (yes/no),Açık rıza; özgür iradeyle açıklanan olmalıdır.,yes
+17,qa_v1/q14/context_recall#2,context_recall,Is this statement contained in at least one of the passages? (yes/no),Güvenli ve dayanıklı,no
+18,qa_v1/q15/context_recall#3,context_recall,Is this statement contained in at least one of the passages? (yes/no),Bunlar ayrımcılık niyeti olmadan ortaya çıkabilir.,no
+19,qa_v1/q17/faithfulness#0,faithfulness,Is this claim supported by at least one of the passages? (yes/no),"İlgili kişi, başvurunun reddedilmesi veya cevapsız kalması durumunda, Kurula şikâyette bulunabilir.",yes
+20,qa_v1/q19/context_recall#1,context_recall,Is this statement contained in at least one of the passages? (yes/no),A Current Profile describes the Core outcomes the organization is currently achieving.,yes

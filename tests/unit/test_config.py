@@ -92,3 +92,41 @@ def test_settings_are_immutable() -> None:
 def test_ef_search_must_cover_vector_top_k() -> None:
     with pytest.raises(ValueError, match="hnsw_ef_search"):
         make_settings(hnsw_ef_search=20, vector_top_k=50)
+
+
+def test_judge_must_differ_from_the_generator() -> None:
+    with pytest.raises(ValueError, match="must differ from the generator"):
+        make_settings(llm_provider="ollama", judge_provider="ollama", judge_model="qwen3.5:4b")
+    # The default Ollama judge is another family; the fake judge is always allowed.
+    s = make_settings(llm_provider="ollama", judge_provider="ollama")
+    assert s.resolved_judge_model == "gemma3:12b"
+    assert make_settings(llm_provider="fake", judge_provider="fake").resolved_judge_model
+
+
+def test_judge_provider_gets_temperature_zero_seed_and_own_context() -> None:
+    from documind.providers.factory import build_judge_provider
+    from documind.providers.llm.ollama import OllamaLLMProvider
+
+    judge = build_judge_provider(
+        make_settings(llm_provider="ollama", llm_temperature=0.7, judge_provider="ollama")
+    )
+    assert isinstance(judge, OllamaLLMProvider)
+    assert judge.model_name == "gemma3:12b"
+    assert judge._temperature == 0.0
+    body = judge.request_body([], "Out", {"type": "object"})
+    assert body["options"]["seed"] == 20261220
+    assert body["options"]["num_ctx"] == 4608  # judge_num_ctx, not the generator's 8192
+    assert body["options"]["temperature"] == 0.0
+
+
+def test_judge_unloads_after_every_call_but_the_generator_keeps_the_default() -> None:
+    from documind.providers.factory import build_judge_provider, build_llm_provider
+    from documind.providers.llm.ollama import OllamaLLMProvider
+
+    settings = make_settings(llm_provider="ollama", judge_provider="ollama")
+    judge, generator = build_judge_provider(settings), build_llm_provider(settings)
+    assert isinstance(judge, OllamaLLMProvider)
+    assert isinstance(generator, OllamaLLMProvider)
+    # keep_alive 0: no llama-server prompt-cache entry is ever written (ADR-0016).
+    assert judge.request_body([], "Out", {"type": "object"})["keep_alive"] == 0
+    assert "keep_alive" not in generator.request_body([], "Out", {"type": "object"})

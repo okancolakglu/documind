@@ -106,6 +106,27 @@ class Settings(BaseSettings):
     # Sent only to providers that accept it (Ollama, Gemini). OpenAI's reasoning models and the
     # Anthropic API version 2026-10-21 reject sampling parameters.
     llm_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    # --- Evaluation judge (ADR-0016) -----------------------------------------
+    # Offline LLM-judge metrics only; never on the request path. Tests and CI use the fake judge.
+    judge_provider: LLMProviderName = LLMProviderName.FAKE
+    # Empty = the provider default (Ollama: gemma3:12b, a different family from the generator).
+    judge_model: str = ""
+    judge_max_output_tokens: int = Field(default=1024, ge=64)
+    judge_timeout_seconds: float = Field(default=600.0, gt=0)
+    # Sized from the longest judge prompt (five sources + answer + instructions) plus the output
+    # budget and a 20% margin; a smaller context keeps the 12B judge on the GPU (ADR-0016).
+    judge_num_ctx: int = Field(default=4608, ge=1024)
+    # Fixed sampling seed with temperature 0. Not enough for repeatability on its own: see
+    # judge_keep_alive and ADR-0016 "Determinism".
+    judge_seed: int = 20261220
+    # Seconds Ollama keeps the judge loaded after a call; 0 unloads it after every call.
+    # Why: llama-server, Ollama's runner, keeps a host-RAM prompt cache (default limit 8 GiB,
+    # ~0.5-1.1 GB per judge prompt) that Ollama 0.40.25 does not let us configure; the
+    # LLAMA_ARG_CACHE_RAM variable did not reach the runner. A slot is saved into that cache
+    # only when the next task starts, so a model unloaded after every call never writes a
+    # cache entry: host RAM stays flat and no verdict depends on what ran before. Costs one
+    # model load (~13 s) per call. Judge only; the generator keeps Ollama's default.
+    judge_keep_alive: int = Field(default=0, ge=0)
     anthropic_effort: Literal["low", "medium", "high", "xhigh", "max"] = "medium"
     # Ollama's default context (2048-4096 tokens) would silently cut five ~450-token sources.
     ollama_num_ctx: int = Field(default=8192, ge=1024)
@@ -113,6 +134,10 @@ class Settings(BaseSettings):
     # (gemma4:e4b's default thinking used ~4.5x the tokens for the same answers). Models
     # without a thinking mode accept false too (measured). None (code only) sends nothing.
     ollama_think: bool | None = False
+    # Sampling seed sent as options.seed; None sends nothing (the generator's default).
+    ollama_seed: int | None = None
+    # Ollama keep_alive in seconds; None = Ollama's default (5 min). Set only for the judge.
+    ollama_keep_alive: int | None = None
     ollama_base_url: str = "http://localhost:11434"
     anthropic_base_url: str = "https://api.anthropic.com"
     gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta"
@@ -293,6 +318,22 @@ class Settings(BaseSettings):
         ):
             msg = "embedding_provider='openai' requires OPENAI_API_KEY to be set"
             raise ValueError(msg)
+        if self.judge_provider is not LLMProviderName.FAKE and (
+            self.judge_provider,
+            self.resolved_judge_model,
+        ) == (self.llm_provider, self.resolved_llm_model):
+            # A model grading its own answers shares its own blind spots (ADR-0016).
+            msg = (
+                f"the judge ({self.judge_provider.value}/{self.resolved_judge_model}) must "
+                "differ from the generator (LLM_PROVIDER/LLM_MODEL)"
+            )
+            raise ValueError(msg)
+        if self.judge_provider in PAID_LLM_PROVIDERS and not _has_secret(
+            self.api_key_for(self.judge_provider)
+        ):
+            env_name = f"{self.judge_provider.value.upper()}_API_KEY"
+            msg = f"judge_provider={self.judge_provider.value!r} requires {env_name} to be set"
+            raise ValueError(msg)
         return self
 
     @property
@@ -342,6 +383,19 @@ class Settings(BaseSettings):
             LLMProviderName.GEMINI: self.gemini_llm_model,
             LLMProviderName.OLLAMA: self.ollama_llm_model,
         }[self.llm_provider]
+
+    @property
+    def resolved_judge_model(self) -> str:
+        """``JUDGE_MODEL`` if set, else the judge provider's default model."""
+        if self.judge_model.strip():
+            return self.judge_model.strip()
+        return {
+            LLMProviderName.FAKE: "fake-judge",
+            LLMProviderName.OPENAI: self.openai_llm_model,
+            LLMProviderName.ANTHROPIC: self.anthropic_llm_model,
+            LLMProviderName.GEMINI: self.gemini_llm_model,
+            LLMProviderName.OLLAMA: "gemma3:12b",
+        }[self.judge_provider]
 
     @property
     def reranker_identity(self) -> str:

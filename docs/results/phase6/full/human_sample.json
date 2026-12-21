@@ -1,0 +1,162 @@
+[
+  {
+    "sample_id": "holdout/h01/context_recall#1",
+    "item": "holdout/h01/context_recall",
+    "task": "context_recall",
+    "index": 1,
+    "text": "toplu iş sözleşmeleriyle dört aya kadar uzatılabilir",
+    "judge_label": true
+  },
+  {
+    "sample_id": "holdout/h02/context_recall#1",
+    "item": "holdout/h02/context_recall",
+    "task": "context_recall",
+    "index": 1,
+    "text": "turizm",
+    "judge_label": true
+  },
+  {
+    "sample_id": "holdout/h03/parametric_leak",
+    "item": "holdout/h03/parametric_leak",
+    "task": "parametric_leak",
+    "index": null,
+    "text": "KVKK Madde 18'e göre aydınlatma yükümlülüğüne uymayan veri sorumlusuna 5.000 Türk lirasından 100.000 Türk lirasına kadar idari para cezası verilir.",
+    "judge_label": false
+  },
+  {
+    "sample_id": "holdout/h08/context_recall#3",
+    "item": "holdout/h08/context_recall",
+    "task": "context_recall",
+    "index": 3,
+    "text": "Fesih bildirimleri bölge müdürlüğüne bildirimden otuz gün sonra hüküm doğurur.",
+    "judge_label": true
+  },
+  {
+    "sample_id": "holdout/h09/faithfulness#0",
+    "item": "holdout/h09/faithfulness",
+    "task": "faithfulness",
+    "index": 0,
+    "text": "KVKK'ya göre kişisel veriler, ilgili kişinin istemiyle silinmek zorundadır",
+    "judge_label": true
+  },
+  {
+    "sample_id": "holdout/h09/faithfulness#1",
+    "item": "holdout/h09/faithfulness",
+    "task": "faithfulness",
+    "index": 1,
+    "text": "KVKK'ya göre kişisel veriler, 7. madde şartları çerçevesinde silinmek zorundadır",
+    "judge_label": true
+  },
+  {
+    "sample_id": "holdout/h10/faithfulness#0",
+    "item": "holdout/h10/faithfulness",
+    "task": "faithfulness",
+    "index": 0,
+    "text": "CSF Community Profiles are a mechanism for describing an organization's current and/or target cybersecurity posture in terms of the CSF Core's outcomes.",
+    "judge_label": true
+  },
+  {
+    "sample_id": "holdout/h10/faithfulness#4",
+    "item": "holdout/h10/faithfulness",
+    "task": "faithfulness",
+    "index": 4,
+    "text": "Organizational Profile Templates are supplementary resources offered by NIST.",
+    "judge_label": true
+  },
+  {
+    "sample_id": "holdout/h13/context_recall#2",
+    "item": "holdout/h13/context_recall",
+    "task": "context_recall",
+    "index": 2,
+    "text": "Dördünü Cumhurbaşkanı seçer.",
+    "judge_label": true
+  },
+  {
+    "sample_id": "qa_v1/q04/faithfulness#0",
+    "item": "qa_v1/q04/faithfulness",
+    "task": "faithfulness",
+    "index": 0,
+    "text": "Veri sorumlusu talebi en geç otuz gün içinde sonuçlandırabilir.",
+    "judge_label": true
+  },
+  {
+    "sample_id": "qa_v1/q05/context_recall#0",
+    "item": "qa_v1/q05/context_recall",
+    "task": "context_recall",
+    "index": 0,
+    "text": "Kişisel verileri işleyen gerçek ve tüzel kişiler, veri işlemeye başlamadan önce Veri Sorumluları Siciline kaydolmak zorundadır.",
+    "judge_label": true
+  },
+  {
+    "sample_id": "qa_v1/q07/faithfulness#2",
+    "item": "qa_v1/q07/faithfulness",
+    "task": "faithfulness",
+    "index": 2,
+    "text": "Organizational cybersecurity practices are regularly updated based on the application of risk management processes to changes in business/mission requirements, threats, and technological landscape.",
+    "judge_label": true
+  },
+  {
+    "sample_id": "qa_v1/q07/faithfulness#4",
+    "item": "qa_v1/q07/faithfulness",
+    "task": "faithfulness",
+    "index": 4,
+    "text": "Cybersecurity information is routinely shared throughout the organization.",
+    "judge_label": true
+  },
+  {
+    "sample_id": "qa_v1/q10/parametric_leak",
+    "item": "qa_v1/q10/parametric_leak",
+    "task": "parametric_leak",
+    "index": null,
+    "text": "Kadın işçilerin doğumdan önce sekiz ve doğumdan sonra onaltı hafta olmak üzere toplam yirmidört haftalık süre için çalıştırılmamaları esastır.",
+    "judge_label": false
+  },
+  {
+    "sample_id": "qa_v1/q11/context_recall#2",
+    "item": "qa_v1/q11/context_recall",
+    "task": "context_recall",
+    "index": 2,
+    "text": "belirsiz süreli sözleşmeyle çalışan işçinin sözleşmesi feshedilirken (iş güvencesi)",
+    "judge_label": true
+  },
+  {
+    "sample_id": "qa_v1/q12/context_recall#2",
+    "item": "qa_v1/q12/context_recall",
+    "task": "context_recall",
+    "index": 2,
+    "text": "Açık rıza; özgür iradeyle açıklanan olmalıdır.",
+    "judge_label": true
+  },
+  {
+    "sample_id": "qa_v1/q14/context_recall#2",
+    "item": "qa_v1/q14/context_recall",
+    "task": "context_recall",
+    "index": 2,
+    "text": "Güvenli ve dayanıklı",
+    "judge_label": true
+  },
+  {
+    "sample_id": "qa_v1/q15/context_recall#3",
+    "item": "qa_v1/q15/context_recall",
+    "task": "context_recall",
+    "index": 3,
+    "text": "Bunlar ayrımcılık niyeti olmadan ortaya çıkabilir.",
+    "judge_label": true
+  },
+  {
+    "sample_id": "qa_v1/q17/faithfulness#0",
+    "item": "qa_v1/q17/faithfulness",
+    "task": "faithfulness",
+    "index": 0,
+    "text": "İlgili kişi, başvurunun reddedilmesi veya cevapsız kalması durumunda, Kurula şikâyette bulunabilir.",
+    "judge_label": true
+  },
+  {
+    "sample_id": "qa_v1/q19/context_recall#1",
+    "item": "qa_v1/q19/context_recall",
+    "task": "context_recall",
+    "index": 1,
+    "text": "A Current Profile describes the Core outcomes the organization is currently achieving.",
+    "judge_label": true
+  }
+]

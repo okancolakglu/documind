@@ -31,6 +31,8 @@ class OllamaLLMProvider(HTTPLLMAdapter):
         temperature: float,
         num_ctx: int,
         think: bool | None = None,
+        seed: int | None = None,
+        keep_alive: int | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         backoff_initial_seconds: float = 1.0,
     ) -> None:
@@ -47,6 +49,8 @@ class OllamaLLMProvider(HTTPLLMAdapter):
         self._temperature = temperature
         self._num_ctx = num_ctx
         self._think = think
+        self._seed = seed
+        self._keep_alive = keep_alive
         # Decode speed of the last call, for measurements (tokens per second of generation).
         self.last_tokens_per_second: float | None = None
 
@@ -64,8 +68,12 @@ class OllamaLLMProvider(HTTPLLMAdapter):
                 "num_predict": self._max_output_tokens,
             },
         }
+        if self._seed is not None:
+            body["options"]["seed"] = self._seed
         if self._think is not None:
             body["think"] = self._think
+        if self._keep_alive is not None:
+            body["keep_alive"] = self._keep_alive  # seconds; 0 = unload after this call
         return body
 
     async def _complete(

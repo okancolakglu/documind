@@ -274,6 +274,20 @@ lower threshold.
 - The threshold is valid only for the reranker identity above; startup warns otherwise.
 - Phase 6 re-validates it on held-out questions together with ADR-0012.
 
+**Holdout re-validation (Phase 6, 2026-12-20).** On `qa_holdout_v1` (12 answerable,
+3 unanswerable; `calibrate_gate --dataset evals/datasets/qa_holdout_v1.jsonl`):
+
+- No false refusal at 0.40. The lowest answerable top score is h14 (0.594), so the margin is
+  0.194. The 0.35 fallback condition (answerable scores below 0.45) does not occur.
+- The only off-topic question, h12 (CVSS), scores 0.409. It passes the gate by 0.009 and
+  reaches the LLM. The two `topic_exists` questions (h11 0.683, h15 0.706) pass by design.
+- Run on the holdout, the sweep would pick 0.45, because it refuses h12. That choice rests on a
+  single question, and tuning on the holdout would spend it. **The threshold stays 0.40**
+  (decided 2026-12-20). Whether layers 2–3 refuse h12 is measured in the Phase 6 answer run.
+- Measured (2026-12-21): h12 reaches the LLM in all three configurations, and the model refuses
+  it each time (`answerable=false`, verdict `NOT_ANSWERABLE`). Layer 2 caught the question the
+  gate let through; one question, so this is an observation, not a rate.
+
 ## Answer preview (Phase 4, real LLM)
 
 Run on 2026-12-20 with `python -m evals.preview --provider ollama --model qwen3.5:4b --think
@@ -350,6 +364,14 @@ Two observations on the repair turn:
   source of the number. A generic hint ("sources may write numbers as words") could help, but
   adding it after looking only at q16 would fit the test set. Measure it on held-out
   questions first.
+- **Number-word hint, measured (Phase 6, 2026-12-21): inconclusive, stays off.** The hint was
+  run as a variant on the holdout with `hybrid_rerank` (`NUMERIC_REPAIR_NUMBER_WORDS_HINT`,
+  default `false`; it enters the cache fingerprint only when on). In both the base and the
+  hint run, **no holdout answer triggered the numeric repair turn**. The hint is only appended
+  to that turn, so the two runs differ in nothing the hint can touch: all 15 verdicts are
+  identical, and the experiment gives no evidence either way. In qa_v1, q16 is still the only
+  repair in all three configurations (`NOT_ANSWERABLE` after the repair). The flag stays off and
+  in code; a test set with several number-word sources is future work.
 
 ## Revisit when
 

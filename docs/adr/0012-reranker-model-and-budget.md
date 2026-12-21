@@ -113,6 +113,31 @@ itself.
   already allow either without code changes. The stage timings in `query_logs` (ADR-0008)
   show the rerank share.
 
+## Holdout re-validation (Phase 6)
+
+Measured on 2026-12-20 on `qa_holdout_v1` (12 answerable questions, committed before it was
+measured; ADR-0013), CUDA float16, report `docs/results/phase6/holdout-retrieval`. Intervals
+are paired bootstrap, 1000 resamples, 95%.
+
+| reranker | candidates / max_length | Hit@5 | MRR@10 | rerank p95 (GPU) |
+|---|---|---|---|---|
+| gte-multilingual-reranker-base (production) | 20 / 512 | 0.750 | 0.656 | 118 ms |
+| bge-reranker-v2-m3 | 20 / 512 | 0.917 | 0.806 | 284 ms |
+| bge-reranker-v2-m3 | 30 / 512 | 1.000 | 0.889 | 382 ms |
+| mmarco-mMiniLMv2-L12 | 20 / 512 | 0.750 | 0.572 | 41 ms |
+
+- **The re-validation did not confirm the choice.** At the same budget (20 / 512),
+  bge − gte is Hit@5 +0.167 [0.00, +0.42] and MRR +0.149 [−0.01, +0.34]. The whole difference
+  is two questions, h06 and h14, which gte pushes out of the top 5. On the holdout, config C
+  is also not better than plain vector search: C − A is Hit@5 −0.167 [−0.50, +0.17].
+- **Decision: gte stays** (decided 2026-12-20). The interval touches zero at the production
+  budget, so by the rule recorded at acceptance the decision rests on latency. gte is 2.4×
+  faster and half the size. Choosing a reranker *by looking at the holdout* would also spend
+  the holdout: its numbers would carry the same selection bias that qa_v1's do.
+- **What this means:** the qa_v1 margin of gte was selection bias, as the caveat above
+  warned. bge-reranker-v2-m3 is the stronger candidate. Switching requires a new ADR and a
+  fresh held-out set (`qa_holdout_v2`) that neither model was chosen on. That is future work.
+
 ## GPU measurement (Phase 5)
 
 Measured on 2026-12-20 on the development machine (RTX 5060 Laptop, 8 GB; full commands and tables

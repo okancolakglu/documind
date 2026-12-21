@@ -1,0 +1,3365 @@
+{
+  "meta": {
+    "started": "2026-12-20T17:22:52+00:00",
+    "git": {
+      "sha": "727d944",
+      "dirty": true
+    },
+    "dataset": {
+      "path": "evals/datasets/qa_holdout_v1.jsonl",
+      "sha256": "943cf903e34c66c290ea039691722f2ff1d8564ccfa703ff14b81f2314c79a8c",
+      "questions": 15,
+      "answerable": 12
+    },
+    "fake": false,
+    "device": "cuda",
+    "embedding_name": "bge-m3",
+    "embedding": {
+      "model": "BAAI/bge-m3",
+      "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+      "dim": 1024,
+      "max_seq_length": 1024,
+      "batch_size": 16
+    },
+    "configs": [
+      "vector",
+      "hybrid",
+      "hybrid_rerank"
+    ],
+    "lexical_match": [
+      "any"
+    ],
+    "default_reranker": {
+      "model": "Alibaba-NLP/gte-multilingual-reranker-base",
+      "revision": "9ba3cad4568fc0c9299265c963d1eb11df23840d",
+      "trust_remote_code": false
+    },
+    "rerank_max_length": 512,
+    "retrieval": {
+      "vector_top_k": 50,
+      "lexical_top_k": 50,
+      "rrf_k": 60,
+      "fusion_top_k": 20,
+      "top_k": 10,
+      "lexical_weight": 1.0
+    },
+    "hnsw_ef_search": 100,
+    "chunking": {
+      "tokenizer": "cl100k_base",
+      "target": 450,
+      "overlap": 0.15
+    },
+    "database": "documind_eval_20261220_172252_07539e",
+    "embedding_cache": {
+      "hits": 413,
+      "misses": 0
+    }
+  },
+  "ingest": {
+    "seconds": 1.8739294999977574,
+    "chunks": {
+      "is_kanunu_4857.pdf": 232,
+      "kvkk_6698.pdf": 69,
+      "nist_ai_rmf_1_0.pdf": 60,
+      "nist_csf_2_0.pdf": 37
+    },
+    "failed": []
+  },
+  "embed_query_ms": {
+    "p50": 12.237100047059357,
+    "p95": 16.58060000045225
+  },
+  "results": {
+    "any": {
+      "vector": {
+        "per_question": {
+          "h01": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h02": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h03": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h04": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 0.0,
+            "mrr@10": 0.0,
+            "ndcg@5": 0.0,
+            "cov_ndcg@5": 0.0,
+            "recall@5": 0.0
+          },
+          "h05": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h06": {
+            "hit@1": 0.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 0.5,
+            "ndcg@5": 0.6309297535714575,
+            "cov_ndcg@5": 0.6309297535714575,
+            "recall@5": 1.0
+          },
+          "h07": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h08": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h09": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 0.9197207891481876,
+            "cov_ndcg@5": 0.9197207891481876,
+            "recall@5": 1.0
+          },
+          "h10": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 1.0,
+            "mrr@10": 0.25,
+            "ndcg@5": 0.2640681225725909,
+            "cov_ndcg@5": 0.2640681225725909,
+            "recall@5": 0.5
+          },
+          "h13": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h14": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 1.0,
+            "mrr@10": 0.2,
+            "ndcg@5": 0.38685280723454163,
+            "cov_ndcg@5": 0.38685280723454163,
+            "recall@5": 1.0
+          }
+        },
+        "groups": {
+          "overall": {
+            "all": {
+              "cov_ndcg@5": 0.7667976227105648,
+              "hit@1": 0.6666666666666666,
+              "hit@3": 0.75,
+              "hit@5": 0.9166666666666666,
+              "mrr@10": 0.7458333333333332,
+              "ndcg@5": 0.7667976227105648,
+              "recall@5": 0.875,
+              "n": 12.0
+            }
+          },
+          "category": {
+            "exact_term": {
+              "cov_ndcg@5": 0.8,
+              "hit@1": 0.8,
+              "hit@3": 0.8,
+              "hit@5": 0.8,
+              "mrr@10": 0.8,
+              "ndcg@5": 0.8,
+              "recall@5": 0.8,
+              "n": 5.0
+            },
+            "multi_section": {
+              "cov_ndcg@5": 0.7279296372402594,
+              "hit@1": 0.6666666666666666,
+              "hit@3": 0.6666666666666666,
+              "hit@5": 1.0,
+              "mrr@10": 0.75,
+              "ndcg@5": 0.7279296372402594,
+              "recall@5": 0.8333333333333334,
+              "n": 3.0
+            },
+            "semantic": {
+              "cov_ndcg@5": 0.7544456402014998,
+              "hit@1": 0.5,
+              "hit@3": 0.75,
+              "hit@5": 1.0,
+              "mrr@10": 0.675,
+              "ndcg@5": 0.7544456402014998,
+              "recall@5": 1.0,
+              "n": 4.0
+            }
+          },
+          "tag": {
+            "code_in_query": {
+              "cov_ndcg@5": 0.0,
+              "hit@1": 0.0,
+              "hit@3": 0.0,
+              "hit@5": 0.0,
+              "mrr@10": 0.0,
+              "ndcg@5": 0.0,
+              "recall@5": 0.0,
+              "n": 1.0
+            },
+            "cross_lingual": {
+              "cov_ndcg@5": 0.5,
+              "hit@1": 0.5,
+              "hit@3": 0.5,
+              "hit@5": 0.5,
+              "mrr@10": 0.5,
+              "ndcg@5": 0.5,
+              "recall@5": 0.5,
+              "n": 2.0
+            },
+            "parametric_leak": {
+              "cov_ndcg@5": 1.0,
+              "hit@1": 1.0,
+              "hit@3": 1.0,
+              "hit@5": 1.0,
+              "mrr@10": 1.0,
+              "ndcg@5": 1.0,
+              "recall@5": 1.0,
+              "n": 2.0
+            }
+          }
+        },
+        "latency_ms": {
+          "vector": {
+            "p50": 47.953,
+            "p95": 55.038,
+            "n": 15.0
+          },
+          "total": {
+            "p50": 48.051,
+            "p95": 55.263,
+            "n": 15.0
+          }
+        },
+        "lexical_nonempty": 0.0
+      },
+      "hybrid": {
+        "per_question": {
+          "h01": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h02": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h03": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 0.0,
+            "mrr@10": 0.16666666666666666,
+            "ndcg@5": 0.0,
+            "cov_ndcg@5": 0.0,
+            "recall@5": 0.0
+          },
+          "h04": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 0.0,
+            "mrr@10": 0.0,
+            "ndcg@5": 0.0,
+            "cov_ndcg@5": 0.0,
+            "recall@5": 0.0
+          },
+          "h05": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h06": {
+            "hit@1": 0.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 0.5,
+            "ndcg@5": 0.6309297535714575,
+            "cov_ndcg@5": 0.6309297535714575,
+            "recall@5": 1.0
+          },
+          "h07": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 0.0,
+            "mrr@10": 0.0,
+            "ndcg@5": 0.0,
+            "cov_ndcg@5": 0.0,
+            "recall@5": 0.0
+          },
+          "h08": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h09": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 0.0,
+            "mrr@10": 0.14285714285714285,
+            "ndcg@5": 0.0,
+            "cov_ndcg@5": 0.0,
+            "recall@5": 0.0
+          },
+          "h10": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h13": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 1.0,
+            "mrr@10": 0.25,
+            "ndcg@5": 0.43067655807339306,
+            "cov_ndcg@5": 0.43067655807339306,
+            "recall@5": 1.0
+          },
+          "h14": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 1.0,
+            "mrr@10": 0.2,
+            "ndcg@5": 0.38685280723454163,
+            "cov_ndcg@5": 0.38685280723454163,
+            "recall@5": 1.0
+          }
+        },
+        "groups": {
+          "overall": {
+            "all": {
+              "cov_ndcg@5": 0.5373715932399493,
+              "hit@1": 0.4166666666666667,
+              "hit@3": 0.5,
+              "hit@5": 0.6666666666666666,
+              "mrr@10": 0.5216269841269842,
+              "ndcg@5": 0.5373715932399493,
+              "recall@5": 0.6666666666666666,
+              "n": 12.0
+            }
+          },
+          "category": {
+            "exact_term": {
+              "cov_ndcg@5": 0.4861353116146786,
+              "hit@1": 0.4,
+              "hit@3": 0.4,
+              "hit@5": 0.6,
+              "mrr@10": 0.4833333333333333,
+              "ndcg@5": 0.4861353116146786,
+              "recall@5": 0.6,
+              "n": 5.0
+            },
+            "multi_section": {
+              "cov_ndcg@5": 0.6666666666666666,
+              "hit@1": 0.6666666666666666,
+              "hit@3": 0.6666666666666666,
+              "hit@5": 0.6666666666666666,
+              "mrr@10": 0.7142857142857143,
+              "ndcg@5": 0.6666666666666666,
+              "recall@5": 0.6666666666666666,
+              "n": 3.0
+            },
+            "semantic": {
+              "cov_ndcg@5": 0.5044456402014998,
+              "hit@1": 0.25,
+              "hit@3": 0.5,
+              "hit@5": 0.75,
+              "mrr@10": 0.425,
+              "ndcg@5": 0.5044456402014998,
+              "recall@5": 0.75,
+              "n": 4.0
+            }
+          },
+          "tag": {
+            "code_in_query": {
+              "cov_ndcg@5": 0.0,
+              "hit@1": 0.0,
+              "hit@3": 0.0,
+              "hit@5": 0.0,
+              "mrr@10": 0.0,
+              "ndcg@5": 0.0,
+              "recall@5": 0.0,
+              "n": 1.0
+            },
+            "cross_lingual": {
+              "cov_ndcg@5": 0.0,
+              "hit@1": 0.0,
+              "hit@3": 0.0,
+              "hit@5": 0.0,
+              "mrr@10": 0.0,
+              "ndcg@5": 0.0,
+              "recall@5": 0.0,
+              "n": 2.0
+            },
+            "parametric_leak": {
+              "cov_ndcg@5": 0.5,
+              "hit@1": 0.5,
+              "hit@3": 0.5,
+              "hit@5": 0.5,
+              "mrr@10": 0.5833333333333334,
+              "ndcg@5": 0.5,
+              "recall@5": 0.5,
+              "n": 2.0
+            }
+          }
+        },
+        "latency_ms": {
+          "lexical": {
+            "p50": 6.698,
+            "p95": 22.802,
+            "n": 15.0
+          },
+          "vector": {
+            "p50": 48.011,
+            "p95": 55.613,
+            "n": 15.0
+          },
+          "fusion": {
+            "p50": 0.251,
+            "p95": 151.793,
+            "n": 15.0
+          },
+          "total": {
+            "p50": 48.421,
+            "p95": 207.527,
+            "n": 15.0
+          }
+        },
+        "lexical_nonempty": 1.0,
+        "candidate_recall": {
+          "per_question": {
+            "h01": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h02": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h03": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h04": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h05": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h06": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h07": {
+              "fused@20": 0.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 0.0
+            },
+            "h08": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h09": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h10": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h13": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h14": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            }
+          },
+          "groups": {
+            "overall": {
+              "all": {
+                "fused@20": 0.9166666666666666,
+                "fused@30": 1.0,
+                "lexical@50": 0.9166666666666666,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 12.0
+              }
+            },
+            "category": {
+              "exact_term": {
+                "fused@20": 1.0,
+                "fused@30": 1.0,
+                "lexical@50": 1.0,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 5.0
+              },
+              "multi_section": {
+                "fused@20": 1.0,
+                "fused@30": 1.0,
+                "lexical@50": 1.0,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 3.0
+              },
+              "semantic": {
+                "fused@20": 0.75,
+                "fused@30": 1.0,
+                "lexical@50": 0.75,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 4.0
+              }
+            },
+            "tag": {
+              "code_in_query": {
+                "fused@20": 1.0,
+                "fused@30": 1.0,
+                "lexical@50": 1.0,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 1.0
+              },
+              "cross_lingual": {
+                "fused@20": 0.5,
+                "fused@30": 1.0,
+                "lexical@50": 0.5,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 2.0
+              },
+              "parametric_leak": {
+                "fused@20": 1.0,
+                "fused@30": 1.0,
+                "lexical@50": 1.0,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 2.0
+              }
+            }
+          }
+        }
+      },
+      "hybrid_rerank": {
+        "per_question": {
+          "h01": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h02": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h03": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h04": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 1.0,
+            "mrr@10": 0.25,
+            "ndcg@5": 0.43067655807339306,
+            "cov_ndcg@5": 0.43067655807339306,
+            "recall@5": 1.0
+          },
+          "h05": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h06": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 0.0,
+            "mrr@10": 0.0,
+            "ndcg@5": 0.0,
+            "cov_ndcg@5": 0.0,
+            "recall@5": 0.0
+          },
+          "h07": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 0.0,
+            "mrr@10": 0.0,
+            "ndcg@5": 0.0,
+            "cov_ndcg@5": 0.0,
+            "recall@5": 0.0
+          },
+          "h08": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h09": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 0.6131471927654584,
+            "cov_ndcg@5": 0.6131471927654584,
+            "recall@5": 0.5
+          },
+          "h10": {
+            "hit@1": 0.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 0.5,
+            "ndcg@5": 0.38685280723454163,
+            "cov_ndcg@5": 0.38685280723454163,
+            "recall@5": 0.5
+          },
+          "h13": {
+            "hit@1": 1.0,
+            "hit@3": 1.0,
+            "hit@5": 1.0,
+            "mrr@10": 1.0,
+            "ndcg@5": 1.0,
+            "cov_ndcg@5": 1.0,
+            "recall@5": 1.0
+          },
+          "h14": {
+            "hit@1": 0.0,
+            "hit@3": 0.0,
+            "hit@5": 0.0,
+            "mrr@10": 0.125,
+            "ndcg@5": 0.0,
+            "cov_ndcg@5": 0.0,
+            "recall@5": 0.0
+          }
+        },
+        "groups": {
+          "overall": {
+            "all": {
+              "cov_ndcg@5": 0.619223046506116,
+              "hit@1": 0.5833333333333334,
+              "hit@3": 0.6666666666666666,
+              "hit@5": 0.75,
+              "mrr@10": 0.65625,
+              "ndcg@5": 0.619223046506116,
+              "recall@5": 0.6666666666666666,
+              "n": 12.0
+            }
+          },
+          "category": {
+            "exact_term": {
+              "cov_ndcg@5": 0.8861353116146786,
+              "hit@1": 0.8,
+              "hit@3": 0.8,
+              "hit@5": 1.0,
+              "mrr@10": 0.85,
+              "ndcg@5": 0.8861353116146786,
+              "recall@5": 1.0,
+              "n": 5.0
+            },
+            "multi_section": {
+              "cov_ndcg@5": 0.6666666666666666,
+              "hit@1": 0.6666666666666666,
+              "hit@3": 1.0,
+              "hit@5": 1.0,
+              "mrr@10": 0.8333333333333334,
+              "ndcg@5": 0.6666666666666666,
+              "recall@5": 0.6666666666666666,
+              "n": 3.0
+            },
+            "semantic": {
+              "cov_ndcg@5": 0.25,
+              "hit@1": 0.25,
+              "hit@3": 0.25,
+              "hit@5": 0.25,
+              "mrr@10": 0.28125,
+              "ndcg@5": 0.25,
+              "recall@5": 0.25,
+              "n": 4.0
+            }
+          },
+          "tag": {
+            "code_in_query": {
+              "cov_ndcg@5": 0.43067655807339306,
+              "hit@1": 0.0,
+              "hit@3": 0.0,
+              "hit@5": 1.0,
+              "mrr@10": 0.25,
+              "ndcg@5": 0.43067655807339306,
+              "recall@5": 1.0,
+              "n": 1.0
+            },
+            "cross_lingual": {
+              "cov_ndcg@5": 0.21533827903669653,
+              "hit@1": 0.0,
+              "hit@3": 0.0,
+              "hit@5": 0.5,
+              "mrr@10": 0.125,
+              "ndcg@5": 0.21533827903669653,
+              "recall@5": 0.5,
+              "n": 2.0
+            },
+            "parametric_leak": {
+              "cov_ndcg@5": 1.0,
+              "hit@1": 1.0,
+              "hit@3": 1.0,
+              "hit@5": 1.0,
+              "mrr@10": 1.0,
+              "ndcg@5": 1.0,
+              "recall@5": 1.0,
+              "n": 2.0
+            }
+          }
+        },
+        "latency_ms": {
+          "lexical": {
+            "p50": 11.626,
+            "p95": 21.485,
+            "n": 15.0
+          },
+          "vector": {
+            "p50": 49.469,
+            "p95": 50.873,
+            "n": 15.0
+          },
+          "fusion": {
+            "p50": 0.251,
+            "p95": 0.332,
+            "n": 15.0
+          },
+          "rerank": {
+            "p50": 75.962,
+            "p95": 181.809,
+            "n": 15.0
+          },
+          "total": {
+            "p50": 126.813,
+            "p95": 229.324,
+            "n": 15.0
+          }
+        },
+        "lexical_nonempty": 1.0,
+        "candidate_recall": {
+          "per_question": {
+            "h01": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h02": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h03": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h04": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h05": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h06": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h07": {
+              "fused@20": 0.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 0.0
+            },
+            "h08": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h09": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h10": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h13": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            },
+            "h14": {
+              "fused@20": 1.0,
+              "fused@30": 1.0,
+              "pool@100": 1.0,
+              "vector@50": 1.0,
+              "lexical@50": 1.0
+            }
+          },
+          "groups": {
+            "overall": {
+              "all": {
+                "fused@20": 0.9166666666666666,
+                "fused@30": 1.0,
+                "lexical@50": 0.9166666666666666,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 12.0
+              }
+            },
+            "category": {
+              "exact_term": {
+                "fused@20": 1.0,
+                "fused@30": 1.0,
+                "lexical@50": 1.0,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 5.0
+              },
+              "multi_section": {
+                "fused@20": 1.0,
+                "fused@30": 1.0,
+                "lexical@50": 1.0,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 3.0
+              },
+              "semantic": {
+                "fused@20": 0.75,
+                "fused@30": 1.0,
+                "lexical@50": 0.75,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 4.0
+              }
+            },
+            "tag": {
+              "code_in_query": {
+                "fused@20": 1.0,
+                "fused@30": 1.0,
+                "lexical@50": 1.0,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 1.0
+              },
+              "cross_lingual": {
+                "fused@20": 0.5,
+                "fused@30": 1.0,
+                "lexical@50": 0.5,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 2.0
+              },
+              "parametric_leak": {
+                "fused@20": 1.0,
+                "fused@30": 1.0,
+                "lexical@50": 1.0,
+                "pool@100": 1.0,
+                "vector@50": 1.0,
+                "n": 2.0
+              }
+            }
+          }
+        },
+        "top_rerank": {
+          "answerable": {
+            "min": 0.5940803570022152,
+            "median": 0.7358590331988638,
+            "max": 0.9664738375071954,
+            "n": 12.0
+          },
+          "unanswerable": {
+            "min": 0.40874869317441304,
+            "median": 0.6826795193310989,
+            "max": 0.7058864104811337,
+            "n": 3.0
+          },
+          "per_question": [
+            {
+              "id": "h01",
+              "answerable": true,
+              "category": "exact_term",
+              "top": 0.9649213233571159
+            },
+            {
+              "id": "h02",
+              "answerable": true,
+              "category": "exact_term",
+              "top": 0.9664738375071954
+            },
+            {
+              "id": "h03",
+              "answerable": true,
+              "category": "exact_term",
+              "top": 0.745583664470563
+            },
+            {
+              "id": "h04",
+              "answerable": true,
+              "category": "exact_term",
+              "top": 0.6409730239274649
+            },
+            {
+              "id": "h05",
+              "answerable": true,
+              "category": "semantic",
+              "top": 0.7261344019271646
+            },
+            {
+              "id": "h06",
+              "answerable": true,
+              "category": "semantic",
+              "top": 0.6462369886453169
+            },
+            {
+              "id": "h07",
+              "answerable": true,
+              "category": "semantic",
+              "top": 0.5996609824784523
+            },
+            {
+              "id": "h08",
+              "answerable": true,
+              "category": "multi_section",
+              "top": 0.965250375232816
+            },
+            {
+              "id": "h09",
+              "answerable": true,
+              "category": "multi_section",
+              "top": 0.6983294529100605
+            },
+            {
+              "id": "h10",
+              "answerable": true,
+              "category": "multi_section",
+              "top": 0.93183562573443
+            },
+            {
+              "id": "h11",
+              "answerable": false,
+              "category": "unanswerable",
+              "top": 0.6826795193310989
+            },
+            {
+              "id": "h12",
+              "answerable": false,
+              "category": "unanswerable",
+              "top": 0.40874869317441304
+            },
+            {
+              "id": "h13",
+              "answerable": true,
+              "category": "exact_term",
+              "top": 0.9354645234007783
+            },
+            {
+              "id": "h14",
+              "answerable": true,
+              "category": "semantic",
+              "top": 0.5940803570022152
+            },
+            {
+              "id": "h15",
+              "answerable": false,
+              "category": "unanswerable",
+              "top": 0.7058864104811337
+            }
+          ]
+        }
+      }
+    }
+  },
+  "details": {
+    "h01": {
+      "vector": {
+        "top1": "is_kanunu_4857.pdf p10-10 [İKİNCİ BÖLÜM > İş Sözleşmesi, Türleri ve Feshi > Deneme süreli iş sözleşmesi > Madde 15]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 1
+      },
+      "hybrid": {
+        "top1": "is_kanunu_4857.pdf p10-10 [İKİNCİ BÖLÜM > İş Sözleşmesi, Türleri ve Feshi > Deneme süreli iş sözleşmesi > Madde 15]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 4,
+        "first_relevant_fused": 1
+      },
+      "hybrid_rerank": {
+        "top1": "is_kanunu_4857.pdf p10-10 [İKİNCİ BÖLÜM > İş Sözleşmesi, Türleri ve Feshi > Deneme süreli iş sözleşmesi > Madde 15]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 4,
+        "first_relevant_fused": 1
+      }
+    },
+    "h02": {
+      "vector": {
+        "top1": "is_kanunu_4857.pdf p34-34 [DÖRDÜNCÜ BÖLÜM > İşin Düzenlenmesi > Gece süresi ve gece çalışmaları > Madde 69]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 1
+      },
+      "hybrid": {
+        "top1": "is_kanunu_4857.pdf p34-34 [DÖRDÜNCÜ BÖLÜM > İşin Düzenlenmesi > Gece süresi ve gece çalışmaları > Madde 69]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 3,
+        "first_relevant_fused": 1
+      },
+      "hybrid_rerank": {
+        "top1": "is_kanunu_4857.pdf p34-34 [DÖRDÜNCÜ BÖLÜM > İşin Düzenlenmesi > Gece süresi ve gece çalışmaları > Madde 69]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 3,
+        "first_relevant_fused": 1
+      }
+    },
+    "h03": {
+      "vector": {
+        "top1": "kvkk_6698.pdf p9-9 [BEŞİNCİ BÖLÜM > Suçlar ve Kabahatler > Kabahatler > MADDE 18]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 1
+      },
+      "hybrid": {
+        "top1": "is_kanunu_4857.pdf p43-43 [SEKİZİNCİ BÖLÜM > İdari Ceza Hükümleri > İşin düzenlenmesine ilişkin hükümlere aykırılık > Madde 104]",
+        "first_relevant_final": 6,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 19,
+        "first_relevant_fused": 6
+      },
+      "hybrid_rerank": {
+        "top1": "kvkk_6698.pdf p9-9 [BEŞİNCİ BÖLÜM > Suçlar ve Kabahatler > Kabahatler > MADDE 18]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 19,
+        "first_relevant_fused": 6
+      }
+    },
+    "h04": {
+      "vector": {
+        "top1": "nist_csf_2_0.pdf p23-24 [Appendix A. CSF Core]",
+        "first_relevant_final": null,
+        "first_relevant_vector": 20,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 20
+      },
+      "hybrid": {
+        "top1": "nist_csf_2_0.pdf p1-2 [None]",
+        "first_relevant_final": null,
+        "first_relevant_vector": 20,
+        "first_relevant_lexical": 17,
+        "first_relevant_fused": 14
+      },
+      "hybrid_rerank": {
+        "top1": "nist_csf_2_0.pdf p23-24 [Appendix A. CSF Core]",
+        "first_relevant_final": 4,
+        "first_relevant_vector": 20,
+        "first_relevant_lexical": 17,
+        "first_relevant_fused": 14
+      }
+    },
+    "h05": {
+      "vector": {
+        "top1": "is_kanunu_4857.pdf p26-26 [ÜÇÜNCÜ BÖLÜM > Ücret > Hafta tatili ücreti > Madde 46]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 1
+      },
+      "hybrid": {
+        "top1": "is_kanunu_4857.pdf p26-26 [ÜÇÜNCÜ BÖLÜM > Ücret > Hafta tatili ücreti > Madde 46]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 1,
+        "first_relevant_fused": 1
+      },
+      "hybrid_rerank": {
+        "top1": "is_kanunu_4857.pdf p26-26 [ÜÇÜNCÜ BÖLÜM > Ücret > Hafta tatili ücreti > Madde 46]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 1,
+        "first_relevant_fused": 1
+      }
+    },
+    "h06": {
+      "vector": {
+        "top1": "nist_ai_rmf_1_0.pdf p44-44 [Appendix B: How AI Risks Differ from Traditional Software Risks]",
+        "first_relevant_final": 2,
+        "first_relevant_vector": 2,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 2
+      },
+      "hybrid": {
+        "top1": "nist_ai_rmf_1_0.pdf p44-44 [Appendix B: How AI Risks Differ from Traditional Software Risks]",
+        "first_relevant_final": 2,
+        "first_relevant_vector": 2,
+        "first_relevant_lexical": 2,
+        "first_relevant_fused": 2
+      },
+      "hybrid_rerank": {
+        "top1": "nist_ai_rmf_1_0.pdf p7-8 [Executive Summary]",
+        "first_relevant_final": null,
+        "first_relevant_vector": 2,
+        "first_relevant_lexical": 2,
+        "first_relevant_fused": 2
+      }
+    },
+    "h07": {
+      "vector": {
+        "top1": "nist_csf_2_0.pdf p9-9 [2. Introduction to the CSF Core]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 1
+      },
+      "hybrid": {
+        "top1": "nist_csf_2_0.pdf p1-2 [None]",
+        "first_relevant_final": null,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 24
+      },
+      "hybrid_rerank": {
+        "top1": "nist_csf_2_0.pdf p1-2 [None]",
+        "first_relevant_final": null,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 24
+      }
+    },
+    "h08": {
+      "vector": {
+        "top1": "is_kanunu_4857.pdf p18-18 [İKİNCİ BÖLÜM > İş Sözleşmesi, Türleri ve Feshi > Toplu işçi çıkarma > Madde 29]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 1
+      },
+      "hybrid": {
+        "top1": "is_kanunu_4857.pdf p18-18 [İKİNCİ BÖLÜM > İş Sözleşmesi, Türleri ve Feshi > Toplu işçi çıkarma > Madde 29]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 1,
+        "first_relevant_fused": 1
+      },
+      "hybrid_rerank": {
+        "top1": "is_kanunu_4857.pdf p18-18 [İKİNCİ BÖLÜM > İş Sözleşmesi, Türleri ve Feshi > Toplu işçi çıkarma > Madde 29]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 1,
+        "first_relevant_fused": 1
+      }
+    },
+    "h09": {
+      "vector": {
+        "top1": "kvkk_6698.pdf p9-9 [BEŞİNCİ BÖLÜM > Suçlar ve Kabahatler > Suçlar > MADDE 17]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 1
+      },
+      "hybrid": {
+        "top1": "kvkk_6698.pdf p6-7 [ÜÇÜNCÜ BÖLÜM > Haklar ve Yükümlülükler > Veri güvenliğine ilişkin yükümlülükler > MADDE 12]",
+        "first_relevant_final": 7,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 27,
+        "first_relevant_fused": 7
+      },
+      "hybrid_rerank": {
+        "top1": "kvkk_6698.pdf p9-9 [BEŞİNCİ BÖLÜM > Suçlar ve Kabahatler > Suçlar > MADDE 17]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 27,
+        "first_relevant_fused": 7
+      }
+    },
+    "h10": {
+      "vector": {
+        "top1": "nist_csf_2_0.pdf p5-5 [None]",
+        "first_relevant_final": 4,
+        "first_relevant_vector": 4,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 4
+      },
+      "hybrid": {
+        "top1": "nist_csf_2_0.pdf p11-12 [3. Introduction to CSF Profiles and Tiers > 3.1. CSF Profiles]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 4,
+        "first_relevant_lexical": 1,
+        "first_relevant_fused": 1
+      },
+      "hybrid_rerank": {
+        "top1": "nist_csf_2_0.pdf p1-2 [None]",
+        "first_relevant_final": 2,
+        "first_relevant_vector": 4,
+        "first_relevant_lexical": 1,
+        "first_relevant_fused": 1
+      }
+    },
+    "h11": {
+      "vector": {
+        "top1": "is_kanunu_4857.pdf p42-42 [SEKİZİNCİ BÖLÜM > İdari Ceza Hükümleri > Ücret ile ilgili hükümlere aykırılık > Madde 102]"
+      },
+      "hybrid": {
+        "top1": "is_kanunu_4857.pdf p31-31 [ÜÇÜNCÜ BÖLÜM > Ücret > Yıllık izin ücreti > Madde 57]"
+      },
+      "hybrid_rerank": {
+        "top1": "is_kanunu_4857.pdf p13-13 [İKİNCİ BÖLÜM > İş Sözleşmesi, Türleri ve Feshi > Geçersiz sebeple yapılan feshin sonuçları > Madde 21]"
+      }
+    },
+    "h12": {
+      "vector": {
+        "top1": "nist_csf_2_0.pdf p31-32 [Appendix C. Glossary]"
+      },
+      "hybrid": {
+        "top1": "nist_csf_2_0.pdf p23-24 [Appendix A. CSF Core]"
+      },
+      "hybrid_rerank": {
+        "top1": "nist_csf_2_0.pdf p23-24 [Appendix A. CSF Core]"
+      }
+    },
+    "h13": {
+      "vector": {
+        "top1": "kvkk_6698.pdf p10-10 [ALTINCI BÖLÜM > Kişisel Verileri Koruma Kurumu ve Teşkilat > Kişisel Verileri Koruma Kurulu > MADDE 21]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 1
+      },
+      "hybrid": {
+        "top1": "kvkk_6698.pdf p11-11 [ALTINCI BÖLÜM > Kişisel Verileri Koruma Kurumu ve Teşkilat > Kişisel Verileri Koruma Kurulu > MADDE 21]",
+        "first_relevant_final": 4,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 10,
+        "first_relevant_fused": 4
+      },
+      "hybrid_rerank": {
+        "top1": "kvkk_6698.pdf p10-10 [ALTINCI BÖLÜM > Kişisel Verileri Koruma Kurumu ve Teşkilat > Kişisel Verileri Koruma Kurulu > MADDE 21]",
+        "first_relevant_final": 1,
+        "first_relevant_vector": 1,
+        "first_relevant_lexical": 10,
+        "first_relevant_fused": 4
+      }
+    },
+    "h14": {
+      "vector": {
+        "top1": "is_kanunu_4857.pdf p26-26 [ÜÇÜNCÜ BÖLÜM > Ücret > Hafta tatili ücreti > Madde 46]",
+        "first_relevant_final": 5,
+        "first_relevant_vector": 5,
+        "first_relevant_lexical": null,
+        "first_relevant_fused": 5
+      },
+      "hybrid": {
+        "top1": "is_kanunu_4857.pdf p26-26 [ÜÇÜNCÜ BÖLÜM > Ücret > Hafta tatili ücreti > Madde 46]",
+        "first_relevant_final": 5,
+        "first_relevant_vector": 5,
+        "first_relevant_lexical": 9,
+        "first_relevant_fused": 5
+      },
+      "hybrid_rerank": {
+        "top1": "is_kanunu_4857.pdf p32-32 [DÖRDÜNCÜ BÖLÜM > İşin Düzenlenmesi > Telafi çalışması > Madde 64]",
+        "first_relevant_final": 8,
+        "first_relevant_vector": 5,
+        "first_relevant_lexical": 9,
+        "first_relevant_fused": 5
+      }
+    },
+    "h15": {
+      "vector": {
+        "top1": "kvkk_6698.pdf p4-4 [İKİNCİ BÖLÜM > Kişisel Verilerin İşlenmesi > Kişisel verilerin yurt dışına aktarılması > MADDE 9]"
+      },
+      "hybrid": {
+        "top1": "kvkk_6698.pdf p4-4 [İKİNCİ BÖLÜM > Kişisel Verilerin İşlenmesi > Kişisel verilerin yurt dışına aktarılması > MADDE 9]"
+      },
+      "hybrid_rerank": {
+        "top1": "kvkk_6698.pdf p4-4 [İKİNCİ BÖLÜM > Kişisel Verilerin İşlenmesi > Kişisel verilerin yurt dışına aktarılması > MADDE 9]"
+      }
+    }
+  },
+  "rerank_matrix": [
+    {
+      "reranker": "bge-reranker-v2-m3",
+      "candidates": 20,
+      "max_length": 256,
+      "load_seconds": 5.098403599986341,
+      "latency_ms": {
+        "p50": 119.16760000167415,
+        "p95": 123.88389999978244
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.6995831563453373,
+        "hit@1": 0.5833333333333334,
+        "hit@3": 0.75,
+        "hit@5": 0.8333333333333334,
+        "mrr@10": 0.6736111111111112,
+        "ndcg@5": 0.6995831563453373,
+        "recall@5": 0.7916666666666666,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.18757873730482394,
+          "median": 0.9750915593419847,
+          "max": 0.9999354778527079,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.002822832897761561,
+          "median": 0.4324228750452383,
+          "max": 0.9634374958402553,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9999354778527079,
+        "h02": 0.9990673639986946,
+        "h03": 0.9863105223037255,
+        "h04": 0.5899526240294497,
+        "h05": 0.9648551535992067,
+        "h06": 0.9265699473001059,
+        "h07": 0.4199452751202951,
+        "h08": 0.9988752425768442,
+        "h09": 0.6772605981541496,
+        "h10": 0.9853279650847626,
+        "h11": 0.4324228750452383,
+        "h12": 0.002822832897761561,
+        "h13": 0.9991440993632549,
+        "h14": 0.18757873730482394,
+        "h15": 0.9634374958402553
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "ndcg@5": 0.5,
+          "cov_ndcg@5": 0.5,
+          "recall@5": 1.0
+        },
+        "h07": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.25,
+          "ndcg@5": 0.2640681225725909,
+          "cov_ndcg@5": 0.2640681225725909,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.5,
+          "ndcg@5": 0.6309297535714575,
+          "cov_ndcg@5": 0.6309297535714575,
+          "recall@5": 1.0
+        }
+      }
+    },
+    {
+      "reranker": "bge-reranker-v2-m3",
+      "candidates": 30,
+      "max_length": 256,
+      "load_seconds": 5.098403599986341,
+      "latency_ms": {
+        "p50": 173.035699990578,
+        "p95": 175.00540002947673
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.7762265554410197,
+        "hit@1": 0.6666666666666666,
+        "hit@3": 0.8333333333333334,
+        "hit@5": 0.9166666666666666,
+        "mrr@10": 0.7569444444444445,
+        "ndcg@5": 0.7762265554410197,
+        "recall@5": 0.875,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.18698417867858166,
+          "median": 0.9750584143315933,
+          "max": 0.9999354778527079,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.002833849844246685,
+          "median": 0.4318237717136605,
+          "max": 0.9635062337709722,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9999354778527079,
+        "h02": 0.9990673639986946,
+        "h03": 0.9863105223037255,
+        "h04": 0.5899526240294497,
+        "h05": 0.9647888635784241,
+        "h06": 0.9267027235112548,
+        "h07": 0.5529018474964557,
+        "h08": 0.9988752425768442,
+        "h09": 0.6773673167864696,
+        "h10": 0.9853279650847626,
+        "h11": 0.4318237717136605,
+        "h12": 0.002833849844246685,
+        "h13": 0.9991440993632549,
+        "h14": 0.18698417867858166,
+        "h15": 0.9635062337709722
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "ndcg@5": 0.5,
+          "cov_ndcg@5": 0.5,
+          "recall@5": 1.0
+        },
+        "h07": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 0.9197207891481876,
+          "cov_ndcg@5": 0.9197207891481876,
+          "recall@5": 1.0
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.25,
+          "ndcg@5": 0.2640681225725909,
+          "cov_ndcg@5": 0.2640681225725909,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.5,
+          "ndcg@5": 0.6309297535714575,
+          "cov_ndcg@5": 0.6309297535714575,
+          "recall@5": 1.0
+        }
+      }
+    },
+    {
+      "reranker": "bge-reranker-v2-m3",
+      "candidates": 20,
+      "max_length": 512,
+      "load_seconds": 5.152429900015704,
+      "latency_ms": {
+        "p50": 157.33920002821833,
+        "p95": 280.6521000456996
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.8172144663652275,
+        "hit@1": 0.75,
+        "hit@3": 0.9166666666666666,
+        "hit@5": 0.9166666666666666,
+        "mrr@10": 0.8055555555555555,
+        "ndcg@5": 0.8172144663652275,
+        "recall@5": 0.875,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.20801799791839662,
+          "median": 0.9828322957822535,
+          "max": 0.9999354778527079,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.005708033919113487,
+          "median": 0.7024280055200729,
+          "max": 0.9669140216112958,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9999354778527079,
+        "h02": 0.9996444205667198,
+        "h03": 0.9863105223037255,
+        "h04": 0.5953749329987743,
+        "h05": 0.9669140216112958,
+        "h06": 0.9793540692607815,
+        "h07": 0.43092549112388745,
+        "h08": 0.9990563807544247,
+        "h09": 0.6772605981541496,
+        "h10": 0.9971990730328789,
+        "h11": 0.7024280055200729,
+        "h12": 0.005708033919113487,
+        "h13": 0.9991440993632549,
+        "h14": 0.20801799791839662,
+        "h15": 0.9669140216112958
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "ndcg@5": 0.5,
+          "cov_ndcg@5": 0.5,
+          "recall@5": 1.0
+        },
+        "h07": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "ndcg@5": 0.3065735963827292,
+          "cov_ndcg@5": 0.3065735963827292,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        }
+      }
+    },
+    {
+      "reranker": "bge-reranker-v2-m3",
+      "candidates": 30,
+      "max_length": 512,
+      "load_seconds": 5.152429900015704,
+      "latency_ms": {
+        "p50": 231.18000000249594,
+        "p95": 383.1981999683194
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.8938578654609097,
+        "hit@1": 0.8333333333333334,
+        "hit@3": 1.0,
+        "hit@5": 1.0,
+        "mrr@10": 0.8888888888888888,
+        "ndcg@5": 0.8938578654609097,
+        "recall@5": 0.9583333333333334,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.20801799791839662,
+          "median": 0.9828322957822535,
+          "max": 0.9999354778527079,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.005708033919113487,
+          "median": 0.7024280055200729,
+          "max": 0.9669140216112958,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9999354778527079,
+        "h02": 0.9996444205667198,
+        "h03": 0.9863105223037255,
+        "h04": 0.5953749329987743,
+        "h05": 0.9669140216112958,
+        "h06": 0.9793540692607815,
+        "h07": 0.713830756042477,
+        "h08": 0.9990563807544247,
+        "h09": 0.6773673167864696,
+        "h10": 0.9971990730328789,
+        "h11": 0.7024280055200729,
+        "h12": 0.005708033919113487,
+        "h13": 0.9991440993632549,
+        "h14": 0.20801799791839662,
+        "h15": 0.9669140216112958
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "ndcg@5": 0.5,
+          "cov_ndcg@5": 0.5,
+          "recall@5": 1.0
+        },
+        "h07": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 0.9197207891481876,
+          "cov_ndcg@5": 0.9197207891481876,
+          "recall@5": 1.0
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "ndcg@5": 0.3065735963827292,
+          "cov_ndcg@5": 0.3065735963827292,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        }
+      }
+    },
+    {
+      "reranker": "mmarco-mMiniLMv2-L12",
+      "candidates": 20,
+      "max_length": 256,
+      "load_seconds": 2.6405355000169948,
+      "latency_ms": {
+        "p50": 22.820100013632327,
+        "p95": 30.74149996973574
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.6089909894509535,
+        "hit@1": 0.5833333333333334,
+        "hit@3": 0.5833333333333334,
+        "hit@5": 0.75,
+        "mrr@10": 0.6342592592592592,
+        "ndcg@5": 0.6089909894509535,
+        "recall@5": 0.6666666666666666,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.1571368534705856,
+          "median": 0.9709214400067889,
+          "max": 0.9999775259101457,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.012771867493286331,
+          "median": 0.4833588097954904,
+          "max": 0.9533619599768125,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9999775259101457,
+        "h02": 0.9999403264792988,
+        "h03": 0.9356999454877224,
+        "h04": 0.9733422603160213,
+        "h05": 0.9685006196975565,
+        "h06": 0.9132132627819569,
+        "h07": 0.631935082803167,
+        "h08": 0.9987886935494876,
+        "h09": 0.23388129272039662,
+        "h10": 0.9998103825877107,
+        "h11": 0.4833588097954904,
+        "h12": 0.012771867493286331,
+        "h13": 0.9915870224290223,
+        "h14": 0.1571368534705856,
+        "h15": 0.9533619599768125
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.1111111111111111,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h07": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 0.6131471927654584,
+          "cov_ndcg@5": 0.6131471927654584,
+          "recall@5": 0.5
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.25,
+          "ndcg@5": 0.2640681225725909,
+          "cov_ndcg@5": 0.2640681225725909,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.25,
+          "ndcg@5": 0.43067655807339306,
+          "cov_ndcg@5": 0.43067655807339306,
+          "recall@5": 1.0
+        }
+      }
+    },
+    {
+      "reranker": "mmarco-mMiniLMv2-L12",
+      "candidates": 30,
+      "max_length": 256,
+      "load_seconds": 2.6405355000169948,
+      "latency_ms": {
+        "p50": 23.81089999107644,
+        "p95": 26.04039997095242
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.6923243227842869,
+        "hit@1": 0.6666666666666666,
+        "hit@3": 0.6666666666666666,
+        "hit@5": 0.8333333333333334,
+        "mrr@10": 0.7083333333333334,
+        "ndcg@5": 0.6923243227842869,
+        "recall@5": 0.75,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.1571368534705856,
+          "median": 0.9709214400067889,
+          "max": 0.9999775259101457,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.012821214266594244,
+          "median": 0.4828863263273697,
+          "max": 0.9534487247878658,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9999775259101457,
+        "h02": 0.9999403264792988,
+        "h03": 0.9356999454877224,
+        "h04": 0.9733422603160213,
+        "h05": 0.9685006196975565,
+        "h06": 0.913522352543118,
+        "h07": 0.8742920512378466,
+        "h08": 0.9987839583952408,
+        "h09": 0.233356758197565,
+        "h10": 0.9998103825877107,
+        "h11": 0.4828863263273697,
+        "h12": 0.012821214266594244,
+        "h13": 0.9915870224290223,
+        "h14": 0.1571368534705856,
+        "h15": 0.9534487247878658
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h07": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 0.6131471927654584,
+          "cov_ndcg@5": 0.6131471927654584,
+          "recall@5": 0.5
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.25,
+          "ndcg@5": 0.2640681225725909,
+          "cov_ndcg@5": 0.2640681225725909,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.25,
+          "ndcg@5": 0.43067655807339306,
+          "cov_ndcg@5": 0.43067655807339306,
+          "recall@5": 1.0
+        }
+      }
+    },
+    {
+      "reranker": "mmarco-mMiniLMv2-L12",
+      "candidates": 20,
+      "max_length": 512,
+      "load_seconds": 2.6454550999915227,
+      "latency_ms": {
+        "p50": 28.69249996729195,
+        "p95": 40.54699995322153
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.5775520096988805,
+        "hit@1": 0.5,
+        "hit@3": 0.5833333333333334,
+        "hit@5": 0.75,
+        "mrr@10": 0.5715277777777777,
+        "ndcg@5": 0.5775520096988805,
+        "recall@5": 0.6666666666666666,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.1571368534705856,
+          "median": 0.9820531648097202,
+          "max": 0.9999790518128678,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.10725032589277457,
+          "median": 0.8419556382496595,
+          "max": 0.9699566305886773,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9999775259101457,
+        "h02": 0.9999790518128678,
+        "h03": 0.9356999454877224,
+        "h04": 0.9978677383140173,
+        "h05": 0.9643214491222695,
+        "h06": 0.972519307190418,
+        "h07": 0.9662834613071121,
+        "h08": 0.999147433358729,
+        "h09": 0.27503235494643496,
+        "h10": 0.9998686482029348,
+        "h11": 0.8419556382496595,
+        "h12": 0.10725032589277457,
+        "h13": 0.9915870224290223,
+        "h14": 0.1571368534705856,
+        "h15": 0.9699566305886773
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.125,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h07": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "ndcg@5": 0.3065735963827292,
+          "cov_ndcg@5": 0.3065735963827292,
+          "recall@5": 0.5
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.2,
+          "ndcg@5": 0.23719771276929622,
+          "cov_ndcg@5": 0.23719771276929622,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.2,
+          "ndcg@5": 0.38685280723454163,
+          "cov_ndcg@5": 0.38685280723454163,
+          "recall@5": 1.0
+        }
+      }
+    },
+    {
+      "reranker": "mmarco-mMiniLMv2-L12",
+      "candidates": 30,
+      "max_length": 512,
+      "load_seconds": 2.6454550999915227,
+      "latency_ms": {
+        "p50": 33.51520001888275,
+        "p95": 54.21619996195659
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.6608853430322139,
+        "hit@1": 0.5833333333333334,
+        "hit@3": 0.6666666666666666,
+        "hit@5": 0.8333333333333334,
+        "mrr@10": 0.6527777777777778,
+        "ndcg@5": 0.6608853430322139,
+        "recall@5": 0.75,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.1571368534705856,
+          "median": 0.9881989868105192,
+          "max": 0.9999790518128678,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.10725032589277457,
+          "median": 0.8419556382496595,
+          "max": 0.9699566305886773,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9999775259101457,
+        "h02": 0.9999790518128678,
+        "h03": 0.9356999454877224,
+        "h04": 0.9978677383140173,
+        "h05": 0.9643214491222695,
+        "h06": 0.9840323465112041,
+        "h07": 0.984810951192016,
+        "h08": 0.999147433358729,
+        "h09": 0.27503235494643496,
+        "h10": 0.9998686482029348,
+        "h11": 0.8419556382496595,
+        "h12": 0.10725032589277457,
+        "h13": 0.9915870224290223,
+        "h14": 0.1571368534705856,
+        "h15": 0.9699566305886773
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.1,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h07": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.3333333333333333,
+          "ndcg@5": 0.3065735963827292,
+          "cov_ndcg@5": 0.3065735963827292,
+          "recall@5": 0.5
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.2,
+          "ndcg@5": 0.23719771276929622,
+          "cov_ndcg@5": 0.23719771276929622,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.2,
+          "ndcg@5": 0.38685280723454163,
+          "cov_ndcg@5": 0.38685280723454163,
+          "recall@5": 1.0
+        }
+      }
+    },
+    {
+      "reranker": "gte-multilingual-reranker-base",
+      "candidates": 20,
+      "max_length": 256,
+      "load_seconds": 2.417002299975138,
+      "latency_ms": {
+        "p50": 57.85389995435253,
+        "p95": 60.01240003388375
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.554243410817261,
+        "hit@1": 0.5,
+        "hit@3": 0.5833333333333334,
+        "hit@5": 0.6666666666666666,
+        "mrr@10": 0.5975529100529101,
+        "ndcg@5": 0.554243410817261,
+        "recall@5": 0.5833333333333334,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.5764823684696027,
+          "median": 0.7146855545379132,
+          "max": 0.965963847005629,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.4426364972492486,
+          "median": 0.6658452606452885,
+          "max": 0.6770471054717195,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9649213233571159,
+        "h02": 0.9475754340373931,
+        "h03": 0.745583664470563,
+        "h04": 0.5907792048683922,
+        "h05": 0.7298087247235412,
+        "h06": 0.5866412601032307,
+        "h07": 0.5764823684696027,
+        "h08": 0.965963847005629,
+        "h09": 0.6995623843522852,
+        "h10": 0.6331834746748422,
+        "h11": 0.6658452606452885,
+        "h12": 0.4426364972492486,
+        "h13": 0.9354645234007783,
+        "h14": 0.5940803570022152,
+        "h15": 0.6770471054717195
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.1111111111111111,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.16666666666666666,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h07": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.5,
+          "ndcg@5": 0.38685280723454163,
+          "cov_ndcg@5": 0.38685280723454163,
+          "recall@5": 0.5
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.25,
+          "ndcg@5": 0.2640681225725909,
+          "cov_ndcg@5": 0.2640681225725909,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.14285714285714285,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        }
+      }
+    },
+    {
+      "reranker": "gte-multilingual-reranker-base",
+      "candidates": 30,
+      "max_length": 256,
+      "load_seconds": 2.417002299975138,
+      "latency_ms": {
+        "p50": 82.91980001376942,
+        "p95": 84.93979997001588
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.6375767441505944,
+        "hit@1": 0.5833333333333334,
+        "hit@3": 0.6666666666666666,
+        "hit@5": 0.75,
+        "mrr@10": 0.6753306878306878,
+        "ndcg@5": 0.6375767441505944,
+        "recall@5": 0.6666666666666666,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.5866412601032307,
+          "median": 0.7145955062069931,
+          "max": 0.965963847005629,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.44266661335713575,
+          "median": 0.6658452606452885,
+          "max": 0.6772605981541496,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9649213233571159,
+        "h02": 0.9475754340373931,
+        "h03": 0.745583664470563,
+        "h04": 0.5907792048683922,
+        "h05": 0.7294234191885761,
+        "h06": 0.5866412601032307,
+        "h07": 0.6765130508657318,
+        "h08": 0.965963847005629,
+        "h09": 0.6997675932254099,
+        "h10": 0.6331834746748422,
+        "h11": 0.6658452606452885,
+        "h12": 0.44266661335713575,
+        "h13": 0.9354645234007783,
+        "h14": 0.5940803570022152,
+        "h15": 0.6772605981541496
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.1,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.14285714285714285,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h07": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.5,
+          "ndcg@5": 0.38685280723454163,
+          "cov_ndcg@5": 0.38685280723454163,
+          "recall@5": 0.5
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.25,
+          "ndcg@5": 0.2640681225725909,
+          "cov_ndcg@5": 0.2640681225725909,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.1111111111111111,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        }
+      }
+    },
+    {
+      "reranker": "gte-multilingual-reranker-base",
+      "candidates": 20,
+      "max_length": 512,
+      "load_seconds": 2.3298110000323504,
+      "latency_ms": {
+        "p50": 77.20270002027974,
+        "p95": 126.91590003669262
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.619223046506116,
+        "hit@1": 0.5833333333333334,
+        "hit@3": 0.6666666666666666,
+        "hit@5": 0.75,
+        "mrr@10": 0.65625,
+        "ndcg@5": 0.619223046506116,
+        "recall@5": 0.6666666666666666,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.5940803570022152,
+          "median": 0.7358590331988638,
+          "max": 0.9664738375071954,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.40874869317441304,
+          "median": 0.6826795193310989,
+          "max": 0.7058864104811337,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9649213233571159,
+        "h02": 0.9664738375071954,
+        "h03": 0.745583664470563,
+        "h04": 0.6409730239274649,
+        "h05": 0.7261344019271646,
+        "h06": 0.6462369886453169,
+        "h07": 0.5996609824784523,
+        "h08": 0.965250375232816,
+        "h09": 0.6983294529100605,
+        "h10": 0.93183562573443,
+        "h11": 0.6826795193310989,
+        "h12": 0.40874869317441304,
+        "h13": 0.9354645234007783,
+        "h14": 0.5940803570022152,
+        "h15": 0.7058864104811337
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.25,
+          "ndcg@5": 0.43067655807339306,
+          "cov_ndcg@5": 0.43067655807339306,
+          "recall@5": 1.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h07": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 0.6131471927654584,
+          "cov_ndcg@5": 0.6131471927654584,
+          "recall@5": 0.5
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.5,
+          "ndcg@5": 0.38685280723454163,
+          "cov_ndcg@5": 0.38685280723454163,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.125,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        }
+      }
+    },
+    {
+      "reranker": "gte-multilingual-reranker-base",
+      "candidates": 30,
+      "max_length": 512,
+      "load_seconds": 2.3298110000323504,
+      "latency_ms": {
+        "p50": 109.62719999952242,
+        "p95": 179.60069997934625
+      },
+      "metrics": {
+        "cov_ndcg@5": 0.6836985143785398,
+        "hit@1": 0.5833333333333334,
+        "hit@3": 0.75,
+        "hit@5": 0.8333333333333334,
+        "mrr@10": 0.6958333333333333,
+        "ndcg@5": 0.6836985143785398,
+        "recall@5": 0.75,
+        "n": 12.0
+      },
+      "top_score": {
+        "answerable": {
+          "min": 0.5940803570022152,
+          "median": 0.7358590331988638,
+          "max": 0.9664738375071954,
+          "n": 12.0
+        },
+        "unanswerable": {
+          "min": 0.4110517643817163,
+          "median": 0.6826795193310989,
+          "max": 0.7058864104811337,
+          "n": 3.0
+        }
+      },
+      "per_question_top_score": {
+        "h01": 0.9649213233571159,
+        "h02": 0.9664738375071954,
+        "h03": 0.745583664470563,
+        "h04": 0.6409730239274649,
+        "h05": 0.7261344019271646,
+        "h06": 0.6461253523836177,
+        "h07": 0.676406184653912,
+        "h08": 0.965250375232816,
+        "h09": 0.7016108647045637,
+        "h10": 0.93183562573443,
+        "h11": 0.6826795193310989,
+        "h12": 0.4110517643817163,
+        "h13": 0.9354645234007783,
+        "h14": 0.5940803570022152,
+        "h15": 0.7058864104811337
+      },
+      "per_question": {
+        "h01": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h02": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h03": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h04": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.25,
+          "ndcg@5": 0.43067655807339306,
+          "cov_ndcg@5": 0.43067655807339306,
+          "recall@5": 1.0
+        },
+        "h05": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h06": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.0,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        },
+        "h07": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h08": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h09": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.5,
+          "ndcg@5": 0.38685280723454163,
+          "cov_ndcg@5": 0.38685280723454163,
+          "recall@5": 0.5
+        },
+        "h10": {
+          "hit@1": 0.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.5,
+          "ndcg@5": 0.38685280723454163,
+          "cov_ndcg@5": 0.38685280723454163,
+          "recall@5": 0.5
+        },
+        "h13": {
+          "hit@1": 1.0,
+          "hit@3": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 1.0,
+          "ndcg@5": 1.0,
+          "cov_ndcg@5": 1.0,
+          "recall@5": 1.0
+        },
+        "h14": {
+          "hit@1": 0.0,
+          "hit@3": 0.0,
+          "hit@5": 0.0,
+          "mrr@10": 0.1,
+          "ndcg@5": 0.0,
+          "cov_ndcg@5": 0.0,
+          "recall@5": 0.0
+        }
+      }
+    }
+  ]
+}
