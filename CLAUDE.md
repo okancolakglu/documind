@@ -106,6 +106,7 @@ src/documind/
   workers/
     ingestion_worker.py
   observability/               # stopwatch.py, cost.py
+  ui/                          # Streamlit app: HTTP client of the API only (import-linter)
 evals/
   datasets/corpus/
   datasets/qa_v1.jsonl
@@ -117,7 +118,6 @@ evals/
   gate.py                                   # baseline check / write (ADR-0008)
   reports/                     # gitignored
 migrations/                    # Alembic
-ui/                            # Streamlit
 tests/unit/
 tests/integration/
 docker/

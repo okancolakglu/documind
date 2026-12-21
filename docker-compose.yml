@@ -200,6 +200,45 @@ services:
       migrate-ml:
         condition: service_completed_successfully
 
+  # Streamlit UI (src/documind/ui): an HTTP client of the API, no models, no database access.
+  # Keys only from the environment (UI_API_KEY, UI_ADMIN_API_KEY; empty admin key = the
+  # metrics panel is off). The frozen evaluation results are mounted read-only.
+  ui: &ui
+    build:
+      context: .
+      dockerfile: docker/ui.Dockerfile
+    image: documind-ui:local
+    ports:
+      - "${UI_HOST_PORT:-8501}:8501"
+    environment:
+      # Override to use an API outside compose, e.g. one on the host:
+      #   UI_API_URL=http://host.docker.internal:8001 docker compose up -d --no-deps ui
+      UI_API_URL: ${UI_API_URL:-http://api:8000}
+      UI_API_KEY: ${UI_API_KEY:-}
+      UI_ADMIN_API_KEY: ${UI_ADMIN_API_KEY:-}
+    volumes:
+      - ./docs/results/phase6/full:/app/results:ro
+    mem_limit: ${UI_MEM_LIMIT:-384m}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      api:
+        condition: service_healthy
+
+  # The same UI against api-ml (real models): docker compose --profile ml up -d api-ml ui-ml
+  ui-ml:
+    <<: *ui
+    profiles: ["ml"]
+    ports:
+      - "${UI_ML_HOST_PORT:-8502}:8501"
+    environment:
+      UI_API_URL: http://api-ml:8000
+      UI_API_KEY: ${UI_API_KEY:-}
+      UI_ADMIN_API_KEY: ${UI_ADMIN_API_KEY:-}
+    depends_on:
+      api-ml:
+        condition: service_healthy
+
   # Optional local LLM: docker compose --profile ollama up
   ollama:
     image: ollama/ollama
