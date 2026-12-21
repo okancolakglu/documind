@@ -214,6 +214,28 @@ CI runs two tiers ([ADR-0008](docs/adr/0008-observability-and-evaluation.md)):
   `retrieval_baseline.minilm.json`.
 - **Nightly and on demand:** the full A/B/C with the production models.
 
+## Operations and limitations
+
+- **The local LLM's prompt cache grows with every query.** Ollama runs qwen3.5:4b in a
+  `llama-server` process that keeps each finished prompt in host RAM: measured **~225 MiB per
+  RAG query** (2.2–3.0k tokens), up to llama.cpp's default limit of **8 GiB**. Ollama passes no
+  `--cache-ram` to the runner and has no setting for it; `LLAMA_ARG_CACHE_RAM` in the
+  environment did not reach the runner ([ADR-0016](docs/adr/0016-local-llm-judge.md)). On a
+  16 GB machine the first load-test cell went from 3.13 to 0.53 GB available RAM in 7 queries.
+  For demos the generator is unloaded every N queries (N = 8 measured);
+  [docs/demo-runbook.md](docs/demo-runbook.md) has the start-up order and the checks.
+  **Production fix (future work):** run llama-server directly with `--cache-ram`, or serve the
+  model with vLLM, whose KV cache has a fixed GPU budget.
+- **Memory probes must count `llama-server`.** `scripts/ram_watchdog.py` and
+  `scripts/load_test.py` log available RAM, the Windows commit charge (used / limit) and the
+  resident size of `llama-server` + `ollama`. After the first load-test cell the API process
+  held 6.4 GB of private commit with a 0.2 GB working set (paged out under pressure), so commit
+  can run out before RAM does.
+- **Refusal text is Turkish for every question** (future work). `NOT_FOUND_MESSAGE` and
+  `BLOCKED_MESSAGE` are fixed strings, so an English question in an English collection gets
+  "Bu bilgi yüklenen belgelerde bulunmuyor." A per-language message keyed by the detected
+  query language is the planned change.
+
 ## Layout
 
 ```

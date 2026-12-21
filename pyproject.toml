@@ -54,6 +54,8 @@ dev = [
     "respx>=0.22",
     "types-pyyaml>=6.0",
     "streamlit>=1.40",
+    "psutil>=7.0",  # scripts/_memory.py (load test, RAM watchdog)
+    "types-psutil>=7.0",
 ]
 
 [build-system]
