@@ -55,7 +55,7 @@ REPORT_DIR = Path("evals/reports/cache-calibration")
 # 0.90 .. 0.99 in steps of 0.01, plus 0.995 (the zero-false-hit point may lie above 0.99).
 THRESHOLDS = (*(round(0.90 + 0.01 * i, 2) for i in range(10)), 0.995)
 # bge-m3 revision of the ml compose profile (docker-compose.yml, EMBEDDING_REVISION).
-BGE_M3_REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
+BGE_M3_REVISION = "9a0624b896d81da7492a910ffa53731274b6cf3d"
 CATEGORIES = (
     "paraphrase",
     "number",

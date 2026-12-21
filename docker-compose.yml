@@ -29,7 +29,7 @@ x-app-ml-env: &app-ml-env
   # answer fingerprint in every cache key (models, reranker, prompt) keeps the stacks apart.
   REDIS_URL: redis://redis:6379/0
   EMBEDDING_PROVIDER: sentence_transformers
-  EMBEDDING_REVISION: ${EMBEDDING_REVISION:-5617a9f61b028005a4858fdac845db406aefb181}
+  EMBEDDING_REVISION: ${EMBEDDING_REVISION:-9a0624b896d81da7492a910ffa53731274b6cf3d}
   RERANKER_PROVIDER: cross_encoder
   LLM_PROVIDER: ${ML_LLM_PROVIDER:-ollama}
   OLLAMA_BASE_URL: ${ML_OLLAMA_BASE_URL:-http://host.docker.internal:11434}

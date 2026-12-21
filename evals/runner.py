@@ -81,7 +81,7 @@ class EmbeddingSpec:
 EMBEDDINGS: dict[str, EmbeddingSpec] = {
     # The production model (nightly / dispatch tier, ADR-0008).
     "bge-m3": EmbeddingSpec(
-        "BAAI/bge-m3", "5617a9f61b028005a4858fdac845db406aefb181", 1024, 1024, 16
+        "BAAI/bge-m3", "9a0624b896d81da7492a910ffa53731274b6cf3d", 1024, 1024, 16
     ),
     # PR-gate tier: 118M parameters, multilingual, fast on a CI runner. 128 = the length it was
     # trained with; it is a regression detector for the pipeline, not a quality claim.

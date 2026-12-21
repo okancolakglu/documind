@@ -180,6 +180,37 @@ kernels from the Hub (`kernels-community/activation`, `rotary`) on every load, 2
 requests and a 59 s start-up measured; on Windows no build matched and the original forward
 ran, on Linux different, unpinned code would. CPU and non-float16 CUDA keep the old path.
 
+## Model source pinning (2026-12-21)
+
+**Finding.** The pinned bge-m3 revision `5617a9f` (main) contains only `pytorch_model.bin`.
+transformers 5 does not load it directly: it looks up the safetensors conversion PR and loads
+`model.safetensors` from `refs/pr/130`, commit `9a0624b` (SFconvertbot, 2025-08-13). So the
+weights actually used came from a commit the pin did not name. **Every eval result in this
+repository was produced with that safetensors file**, the Phase 3 baselines and the Phase 6
+reports included.
+
+**Decision.** Pin the commit whose files are loaded, by full SHA, not by a ref name:
+
+| model | revision | what was checked |
+|---|---|---|
+| `BAAI/bge-m3` | `9a0624b896d81da7492a910ffa53731274b6cf3d` | Same file list and blob hashes as `5617a9f` plus `model.safetensors` (sha256 `993b2248…`). That sha256 equals the `model.safetensors` the authors published on main and deleted on 2024-04-02 (`7b44cab` → `c400e3d`). Tensor-by-tensor against `5617a9f`'s `pytorch_model.bin`: 391 tensors, 567 754 752 float32 values, 0 mismatches. |
+| `Alibaba-NLP/gte-multilingual-reranker-base` | `9ba3cad4568fc0c9299265c963d1eb11df23840d` (unchanged) | `model_type: gte`, native transformers code; `RERANKER_TRUST_REMOTE_CODE=false`. Load logs show requests only to this revision and none to `Alibaba-NLP/new-impl`, the repo that holds the remote code. Remote code is not pinned by the model revision, so enabling it needs its own ADR and a pinned code revision. |
+| `protectai/deberta-v3-base-prompt-injection-v2` (optional classifier, off by default) | `90c9989b1a342275dd0d1a95aad283c04e075671` | The model's main commit of 2026-07-09, ships safetensors. Pinned so an upgrade is a deliberate change; the classifier itself was not re-evaluated. |
+
+The eval specs in `evals/runner.py` (bge-m3, MiniLM, the three rerankers) were already full
+SHAs; bge-m3 there now uses `9a0624b`, the same as `EMBEDDING_REVISION`'s new default.
+
+**Re-validation.** The nightly tier (A/B/C, CUDA float16) with `9a0624b`: all 21 metrics equal
+the previous baseline exactly; only the fingerprint's `embedding.revision` changed, so the
+baseline was rewritten with `evals.gate write` (report `evals/reports/nightly-pin-9a0624b`).
+Cache keys include the embedding revision (ADR-0006), so existing L1/L2 entries become a new
+generation and expire; nothing is deleted.
+
+**Test.** `tests/unit/test_model_pinning.py`: every Hugging Face model setting has a
+`*_revision` that is a 40-character SHA, every eval spec too, the eval and provider bge-m3
+commits agree, and reranker remote code is off by default. A new `*_model` setting fails the
+test until it is classified as Hugging Face (needs a revision) or not.
+
 ## Alternatives considered
 
 | Alternative | Why not |

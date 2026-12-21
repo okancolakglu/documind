@@ -42,7 +42,7 @@ from scripts.measure_worker_memory import admin, migrate
 
 from documind.providers.tokenizers.counters import tiktoken_counter
 
-EMBEDDING_REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
+EMBEDDING_REVISION = "9a0624b896d81da7492a910ffa53731274b6cf3d"
 
 
 def docker(*args: str) -> str:

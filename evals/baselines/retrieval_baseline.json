@@ -9,7 +9,7 @@
     "lexical_match": "any",
     "embedding": {
       "model": "BAAI/bge-m3",
-      "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+      "revision": "9a0624b896d81da7492a910ffa53731274b6cf3d",
       "dim": 1024,
       "max_seq_length": 1024,
       "batch_size": 16
@@ -65,9 +65,9 @@
     }
   },
   "generated_from": {
-    "started": "2026-12-20T17:17:07+00:00",
+    "started": "2026-12-21T11:27:59+00:00",
     "git": {
-      "sha": "727d944",
+      "sha": "aa31596",
       "dirty": true
     },
     "answerable_questions": 20

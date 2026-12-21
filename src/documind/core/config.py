@@ -151,8 +151,9 @@ class Settings(BaseSettings):
     embedding_batch_size: int = Field(default=32, ge=1)
     # None = DEVICE. "auto" uses CUDA when torch sees a GPU (ADR-0012, GPU measurement).
     embedding_device: Device | None = None
-    # Pin a model commit for reproducible evals; None = whatever is cached / latest.
-    embedding_revision: str | None = None
+    # Full commit SHA of the model repo (ADR-0012, model source pinning): the safetensors
+    # conversion commit of bge-m3, identical to 5617a9f plus model.safetensors. None = latest.
+    embedding_revision: str | None = "9a0624b896d81da7492a910ffa53731274b6cf3d"
     # Hard cap on tokens per input. bge-m3 accepts 8192; chunks stay far below 1024, and the cap
     # keeps one oversized input from multiplying activation memory (ADR-0007).
     embedding_max_seq_length: int = Field(default=1024, ge=16)
@@ -213,7 +214,8 @@ class Settings(BaseSettings):
     injection_threshold: float = Field(default=0.8, gt=0.0)
     injection_classifier_enabled: bool = False
     injection_classifier_model: str = "protectai/deberta-v3-base-prompt-injection-v2"
-    injection_classifier_revision: str | None = None
+    # Pinned to the model's main commit of 2026-07-09 (ADR-0012, model source pinning).
+    injection_classifier_revision: str | None = "90c9989b1a342275dd0d1a95aad283c04e075671"
     injection_classifier_threshold: float = Field(default=0.9, gt=0.0, le=1.0)
     not_found_message: str = "Bu bilgi yüklenen belgelerde bulunmuyor."
     blocked_message: str = "Bu istek güvenlik kuralları nedeniyle işlenemedi."

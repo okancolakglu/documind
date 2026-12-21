@@ -48,7 +48,7 @@ jobs:
         with:
           path: .hf
           # Pinned revisions: EMBEDDINGS["bge-m3"] and RERANKERS[DEFAULT_RERANKER] in evals/runner.py.
-          key: hf-bge-m3-5617a9f-gte-9ba3cad
+          key: hf-bge-m3-9a0624b-gte-9ba3cad
       - name: Evaluate (A/B/C)
         run: >-
           uv run python -m evals.runner --stage retrieval --embedding bge-m3

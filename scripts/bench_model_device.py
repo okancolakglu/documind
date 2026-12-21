@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any
 
 EMBEDDING_MODEL = "BAAI/bge-m3"
-EMBEDDING_REVISION = "5617a9f61b028005a4858fdac845db406aefb181"
+EMBEDDING_REVISION = "9a0624b896d81da7492a910ffa53731274b6cf3d"
 RERANKER_MODEL = "Alibaba-NLP/gte-multilingual-reranker-base"
 RERANKER_REVISION = "9ba3cad4568fc0c9299265c963d1eb11df23840d"
 CORPUS = Path("evals/datasets/corpus")
