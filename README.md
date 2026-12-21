@@ -78,7 +78,9 @@ talks to the API over HTTP only, and no layer depends on the UI. Details:
 
 ## Results
 
-All numbers: [docs/results/phase6/](docs/results/phase6/) (start with its README). Generator
+All numbers: [docs/results/phase6/](docs/results/phase6/) (start with its README). Commit
+SHAs recorded in results and ADRs predate a history rewrite; the old → new mapping is in
+[docs/results/sha-map.md](docs/results/sha-map.md). Generator
 `qwen3.5:4b` (Ollama, local), embeddings `bge-m3`, reranker gte. Configurations:
 **A** vector only, **B** hybrid (RRF, no rerank), **C** hybrid + rerank (production).
 Intervals are 95% bootstrap and differences are paired. **A difference whose interval includes
@@ -362,6 +364,8 @@ Development was AI-assisted; all design decisions, evaluations and results were 
 verified by the author.
 
 ## License
+
+Copyright (C) 2026 Okan Çolakoğlu
 
 DocuMind is licensed under the **GNU AGPL-3.0** ([LICENSE](LICENSE)). The reason is PyMuPDF,
 the PDF parser, which is AGPL-3.0 (or commercial). A closed-source deployment would need a

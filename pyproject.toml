@@ -3,6 +3,7 @@ name = "documind"
 version = "0.1.0"
 description = "Hybrid RAG + guardrails + automated evaluation platform for enterprise document analysis"
 license = "AGPL-3.0-only"
+authors = [{ name = "Okan Çolakoğlu" }]
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
