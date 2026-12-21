@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI
 
 from documind.api.deps import get_orchestrator
-from documind.api.security import require_client
+from documind.api.security import require_cache_bypass_permission, require_client
 from documind.main import create_app
 from documind.providers.embeddings.fake import FakeEmbeddingProvider
 from documind.providers.llm.fake import FakeLLMProvider
@@ -36,6 +36,8 @@ async def client(llm: FakeLLMProvider) -> AsyncIterator[httpx.AsyncClient]:
     )
     app.dependency_overrides[get_orchestrator] = lambda: orchestrator
     app.dependency_overrides[require_client] = lambda: "test-client"
+    # Auth is stubbed here; the bypass permission itself is covered by test_cache_bypass_auth.
+    app.dependency_overrides[require_cache_bypass_permission] = lambda: None
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
         yield c

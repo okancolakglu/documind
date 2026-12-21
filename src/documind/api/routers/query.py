@@ -2,17 +2,19 @@
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 
 from documind.api.deps import OrchestratorDep
 from documind.api.errors import request_id_of
+from documind.api.security import require_cache_bypass_permission
 from documind.schemas.query import CitationOut, QueryRequest, QueryResponse, UsageOut
 from documind.services.rag_orchestrator import QueryOutcome
 
 router = APIRouter(prefix="/v1/query", tags=["query"])
 
 
-@router.post("")
+# bypass_cache needs an admin key (ADR-0015 addendum); checked before anything runs.
+@router.post("", dependencies=[Depends(require_cache_bypass_permission)])
 async def query(
     body: QueryRequest, orchestrator: OrchestratorDep, request: Request
 ) -> QueryResponse:

@@ -59,6 +59,29 @@ the natural counter store, but Redis is an accelerator in this design, never a h
   Responses carry `X-RateLimit-Mode: degraded`.
 - The in-process table is capped at 10,000 client windows; older windows are pruned.
 
+### Addendum (2026-12-21): skipping the answer cache needs an admin key
+
+- **Finding.** `bypass_cache` on `POST /v1/query` was a plain request field: any client key
+  could make every request skip L1 and L2 and reach the LLM. With a paid model that is a cost
+  lever, and with a local one it is an easy way to saturate the single Ollama slot. Found
+  while planning the Phase 6 load test, which needs cache-off requests.
+- **Decision.**
+  - `bypass_cache: true` is accepted only with an **admin key** in `X-API-Key`. With a client
+    key the request is refused with `403 forbidden` ("bypass_cache requires an admin key"),
+    before retrieval or the LLM runs. `bypass_cache: false` needs no admin key.
+  - **An admin key is also a valid client key** on the client routes, so an operator can send
+    the cache-off request with one key. The rate limit counts it under its own key id like
+    any client. Client keys stay rejected on `/v1/metrics`.
+  - With admin authentication off (`dev`/`test` without `ADMIN_API_KEYS`), bypass is allowed,
+    as `/v1/metrics` is. `staging` and `prod` cannot start without admin keys, so there it is
+    always enforced.
+- **Alternatives.** Silently ignoring the flag for clients (the caller would not know its
+  request was cached); a separate `X-Admin-Key` header (two secrets per request for one
+  operator); dropping the flag (the eval runner and the load test need cache-off requests).
+- **Verification (unit).** Client key + bypass → 403 and the orchestrator is not called;
+  admin key + bypass → 200 with `BYPASS`; client key without bypass → 200; admin key on a client
+  route → 200; client key on `/v1/metrics` → 401; auth off + bypass → 200.
+
 ## Alternatives considered
 
 | Alternative | Why not |
