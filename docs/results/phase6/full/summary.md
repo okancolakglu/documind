@@ -1,6 +1,6 @@
 # Phase 6 evaluation
 
-- created 2026-12-21T09:29:33+00:00, git 727d944 (dirty)
+- created 2026-12-21T09:37:37+00:00, git aa31596
 - judge: `gemma3:12b` digest `b92b218582c5`, num_ctx 4608, seed 20261220; **only on hybrid_rerank (C)**, 86 calls. A/B/C are compared on deterministic metrics only.
 - intervals: 95% bootstrap (1000 resamples, seed 20261220); C−A / C−B are paired.
 

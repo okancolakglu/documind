@@ -5,7 +5,7 @@ Frozen copies of the Phase 6 evaluation run (2026-12-21). The live run directory
 
 | Folder | What |
 |---|---|
-| [full/](full/) | The answer-level run: `summary.md` (start here), `report.json`, the frozen judge verdicts, the flip pass, the human labels and the judge run manifest. `eval_runs` row `0880778a-99f0-4732-a6b8-57e1ae6338cd` |
+| [full/](full/) | The answer-level run: `summary.md` (start here), `report.json`, the frozen judge verdicts, the flip pass, the human labels and the judge run manifest. `eval_runs` row `0d8dac68-217d-4658-ab07-a669f4d25092` |
 | [holdout-retrieval/](holdout-retrieval/) | Retrieval-only run on the 15-question holdout, with the gate calibration |
 
 ## What the numbers support
