@@ -5,7 +5,7 @@
     "mrr_max_drop": 0.025
   },
   "fingerprint": {
-    "dataset_sha256": "bad7fd62859d8d0c69b565797cec3d2995a0f5a633b9e7ed4b9f2ab2fce9a3fa",
+    "dataset_sha256": "a6ad0e0152279a448715480d286fe7e99950b7e64652b4b889505c212dc91477",
     "lexical_match": "any",
     "embedding": {
       "model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
@@ -52,9 +52,9 @@
     }
   },
   "generated_from": {
-    "started": "2026-12-19T23:24:02+00:00",
+    "started": "2026-12-20T17:16:05+00:00",
     "git": {
-      "sha": "c47e4f0",
+      "sha": "727d944",
       "dirty": true
     },
     "answerable_questions": 20
