@@ -1,6 +1,6 @@
 # ADR-0012: Reranker model, candidate budget and max_length
 
-- **Status:** Accepted (2026-12-20). Supersedes the "top-30 rerank" and reranker-model items of [ADR-0004](0004-hybrid-retrieval-rrf-rerank.md)
+- **Status:** Accepted (2026-12-20). Supersedes the "top-30 rerank" and reranker-model items of [ADR-0004](0004-hybrid-retrieval-rrf-rerank.md); amended 2026-12-21: loading onto the GPU with `device_map`, every Hugging Face model pinned to a full commit SHA, bge-m3 fallback revision
 - **Date:** 2026-12-20
 - **Related:** [ADR-0004](0004-hybrid-retrieval-rrf-rerank.md), [ADR-0005](0005-hallucination-defense-and-guardrails.md), [ADR-0008](0008-observability-and-evaluation.md), [ADR-0013](0013-evaluation-dataset-and-relevance.md)
 

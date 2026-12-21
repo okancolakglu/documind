@@ -306,11 +306,16 @@ flowchart TD
 
 ## 6. Evaluation
 
-See [ADR-0008](adr/0008-observability-and-evaluation.md).
+See [ADR-0008](adr/0008-observability-and-evaluation.md),
+[ADR-0013](adr/0013-evaluation-dataset-and-relevance.md) and
+[ADR-0016](adr/0016-local-llm-judge.md).
 
 - Dataset: `evals/datasets/qa_v1.jsonl`, 25 questions (20 answerable, 5 unanswerable), each
   labelled with gold evidence text, document and physical page (ADR-0013). Corpus (4 public
-  PDFs, committed with SHA-256) in `evals/datasets/corpus/`.
+  PDFs, committed with SHA-256) in `evals/datasets/corpus/`. Holdout:
+  `evals/datasets/qa_holdout_v1.jsonl`, 15 questions (12 answerable) written after the reranker
+  and threshold were chosen. It was run and read in Phase 6, so it is now a used test set: a
+  change made because of it needs a new holdout.
 - Ablation configurations: **A** = `vector`, **B** = `hybrid`, **C** = `hybrid_rerank`.
 - Retrieval metrics: Hit@1/3/5, MRR@10, nDCG@5 (standard and coverage), Recall@5, candidate
   recall of the fused list, per category and tag, and per-stage p50/p95 latency.
@@ -328,10 +333,16 @@ See [ADR-0008](adr/0008-observability-and-evaluation.md).
 - Commands: `python -m evals.runner --stage retrieval ...` writes the report.
   `python -m evals.gate check|write ...` compares a report with a baseline, or writes a new
   baseline.
-- LLM-judge metrics (Faithfulness, Context Recall, Answer Relevancy) and abstention accuracy run
-  **nightly or manually**; the judge model differs from the generator model.
-- Outputs: `report.json` + `summary.md` in `evals/reports/` (gitignored). Summaries go into
-  `eval_runs` from Phase 6.
+- Answer level (`python -m evals.full`, manual only, local models, ADR-0016): stages
+  generate → judge → embed → sample → flip → report, one large model on the GPU at a time.
+  Rule-based abstention accuracy, guardrail verdicts and citation statistics are deterministic
+  given the answers. The LLM-judge metrics (Faithfulness, Context Recall, Answer Relevancy) use
+  a local judge (`gemma3:12b`) that must differ from the generator, and run on configuration C
+  only. Their reliability is checked against blind human labels with a kappa rule fixed before
+  labelling; the Phase 6 judge scored kappa 0.00 (0 of 6 human "against" items caught), so the
+  judge metrics are an appendix and upper bounds.
+- Outputs: `report.json` + `summary.md` in `evals/reports/` (gitignored), one `eval_runs` row
+  per full run. Copies the docs cite are frozen in `docs/results/`.
 
 ```mermaid
 flowchart TD
@@ -354,8 +365,9 @@ flowchart TD
     GATE -->|no| FAIL["CI fails the PR"]
 ```
 
-Judge metrics never run in the PR pipeline (paid API calls are forbidden in CI); they run in a
-separate nightly/manual workflow with secrets.
+Judge metrics never run in CI, neither in the PR pipeline nor in the nightly workflow (which is
+retrieval only): they need local models, and paid APIs are forbidden in tests and CI. Tests use
+the fake judge.
 
 ## 7. Database
 
@@ -659,7 +671,7 @@ hex, digits, `_` and lowercase letters only, so no escaping is needed. `CACHE_SE
 | `LLM_PROVIDER` / `LLM_MODEL` | `ollama` in dev; empty `LLM_MODEL` = provider default (`OLLAMA_LLM_MODEL` `qwen3.5:4b`, ADR-0007) | generation |
 | `LLM_TIMEOUT_SECONDS` / `LLM_MAX_RETRIES` | 120 / 3 (429/5xx/529, backoff + jitter) | LLM adapters |
 | `OLLAMA_NUM_CTX` / `OLLAMA_THINK` | 8192 / false | Ollama adapter |
-| `JUDGE_PROVIDER` / `JUDGE_MODEL` | must differ from generator; added in Phase 6 | evals |
+| `JUDGE_PROVIDER` / `JUDGE_MODEL` | `fake` in tests/CI, `ollama` + `gemma3:12b` for eval runs; must differ from the generator (ADR-0016) | evals |
 | `VECTOR_TOP_K` / `LEXICAL_TOP_K` | 50 / 50 | retrieval |
 | `RRF_K` / `FUSION_TOP_K` / `RERANK_TOP_K` | 60 / 20 / 5; `RERANK_TOP_K <= FUSION_TOP_K` | retrieval |
 | `LEXICAL_MATCH` | `any` (OR of query terms; `all` = AND, for measurement) | lexical search |

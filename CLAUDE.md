@@ -32,6 +32,24 @@ in an ADR and must be defensible.
    unpushed migration is changed locally, every database that has applied it is rebuilt from
    scratch (drop + `alembic upgrade head`); hand-written DDL against a database is forbidden.
    Ask the user first if a rebuild would lose data.
+8. **Measurements** (learned in Phase 6, on a 16 GB laptop):
+   - Do not start a measurement with less than 3 GB available RAM; report RAM (and VRAM, and
+     the Windows commit charge used / limit) before and after every step.
+   - Run `scripts/ram_watchdog.py` (floor 0.5 GB available, commit headroom 1 GB) around every
+     run that loads models, listing only the processes you started; stop them by PID only.
+     Commit can run out while RAM is still available (measured: 24.24 / 24.21 GB with 1.04 GB
+     free), and Ollama's `llama-server` grows ~225 MiB of host RAM per RAG query.
+   - Thresholds and floors are never relaxed, and a run that trips a guard is not retried,
+     without asking the user. System-level actions (dropping caches, page file, VM memory)
+     are the user's decision.
+   - Large models one after another, never side by side (`OLLAMA_NUM_PARALLEL=1`, one model
+     loaded). Results that the docs cite are frozen under `docs/results/` (`evals/reports/` is
+     gitignored).
+9. **The holdout set is used once.** `qa_holdout_v1` has been run and read (Phase 6), so it no
+   longer gives an unbiased estimate for a decision taken after that. A retrieval or threshold
+   change made because of its results needs a new holdout (`qa_holdout_v2`) written before the
+   change is measured. Never tune on a test set (reranker, threshold, classifier, regex rules);
+   report the result instead.
 
 ### Definition of done (applies to every phase)
 
@@ -159,7 +177,7 @@ Full details: [docs/architecture.md](docs/architecture.md) and the ADRs.
 | [0012](docs/adr/0012-reranker-model-and-budget.md) | Reranker = gte-multilingual-reranker-base (native code, pinned), 20 candidates, max_length 512, float32 on CPU; chosen from a 3-model × N × max_length matrix (selection bias noted, re-validated in Phase 6). GPU (Phase 5): float16 on CUDA, rerank 4.3 s → 109 ms, metrics identical. Every HF model pinned to a full commit SHA (bge-m3 `9a0624b` = the safetensors actually loaded; tested) |
 | [0013](docs/adr/0013-evaluation-dataset-and-relevance.md) | Frozen, committed corpus (4 PDFs, SHA-256); relevance = same document + overlapping physical pages + fuzzy evidence match; `gold_match` any/all, coverage nDCG, `expected_behavior` answer/abstain/abstain_or_qualified |
 | [0014](docs/adr/0014-retrieval-tie-break-join.md) | Retrieval JOINs `documents` by primary key for the stable tie-break key `content_sha256` (never a status filter); measured at 100k chunks: vector no difference, lexical +0.8% |
-| [0015](docs/adr/0015-api-keys-and-rate-limiting.md) | `X-API-Key` (constant-time), admin key for `/v1/metrics`; empty keys = auth off with a warning in dev/test, staging/prod refuse to start; Redis fixed-window limit (`MULTI/EXEC` INCR + EXPIRE NX), 429 + Retry-After; in-process fallback limiter when Redis is down (`X-RateLimit-Mode: degraded`, cost protection); /health, /ready exempt |
+| [0015](docs/adr/0015-api-keys-and-rate-limiting.md) | `X-API-Key` (constant-time), admin key for `/v1/metrics` and for `bypass_cache` (403 otherwise); empty keys = auth off with a warning in dev/test, staging/prod refuse to start; Redis fixed-window limit (`MULTI/EXEC` INCR + EXPIRE NX), 429 + Retry-After; in-process fallback limiter when Redis is down (`X-RateLimit-Mode: degraded`, cost protection); /health, /ready exempt |
 | [0016](docs/adr/0016-local-llm-judge.md) | Judge = local `gemma3:12b` (Ollama, different family from the qwen generator, $0; paid judge ~$4.5 not chosen, trade-off); judge ≠ generator enforced, fake judge in tests/CI; temperature 0 + seed + JSON-schema `format`, versioned prompts, measured `num_ctx`; resumable fsync'ed verdict store keyed by prompt version/sha + model digest + num_ctx + input hash; one repair turn then `judge_error` (counted, never 0); data in delimiters; abstention by rule except answered `abstain_or_qualified`; `grading_notes` only for abstention/leak; kappa ≥ 0.6 main, 0.4–0.6 warning, < 0.4 appendix only (pre-registered); `JUDGE_KEEP_ALIVE=0` (llama-server's host-RAM prompt cache made verdicts order-dependent and exhausted RAM). Result: judge 0/20 against the system, kappa 0.00 → judge metrics appendix only, upper bounds |
 
 ---
@@ -202,7 +220,13 @@ PYTHONPATH=src .venv-cuda/Scripts/python scripts/bench_model_device.py --devices
 .venv-cuda/Scripts/python -m evals.runner --stage retrieval --device cuda ...      # eval on the GPU (float16)
 docker compose --profile ml up --build -d          # api-ml (8001) with bge-m3 + gte, own DB documind_ml
 docker compose --profile ml run --rm worker-ml     # batch ingestion job: drains the queue, then exits
+python -m evals.full generate|judge|embed|sample|flip|report   # Phase 6 answer-level eval in stages (ADR-0016)
+uv run python scripts/ram_watchdog.py PIDFILE LOG --floor-gb 0.5 --commit-floor-gb 1.0   # around every model run
+uv run python scripts/load_test.py --api-url http://127.0.0.1:8001   # 1/2/4 clients, L1 off/on (needs >= 10 GB commit headroom)
+UI_API_URL=http://host.docker.internal:8001 docker compose up -d --no-deps ui   # Streamlit UI against a host API
 ```
+
+The live demo and its go / no-go check: [docs/demo-runbook.md](docs/demo-runbook.md).
 
 ### Local environment notes
 
@@ -241,5 +265,5 @@ docker compose --profile ml run --rm worker-ml     # batch ingestion job: drains
 - [x] **Phase 3: Retrieval + eval dataset** — vector, lexical, RRF fusion, cross-encoder rerank, retrieval modes A/B/C, eval corpus + `qa_v1.jsonl`, Hit@k/MRR/nDCG, retrieval baseline and CI gate.
 - [x] **Phase 4: Generation + Guardrails** — prompt builder, LLM providers with native structured output, evidence gate, `answerable` flag, citation verifier, input/output guards, query endpoint.
 - [x] **Phase 5: Cache + Observability** — L1 exact + L2 semantic cache with generational invalidation, rate limiting, request_id/structured logs, `query_logs` stage timings, token and cost accounting, P95/hit-rate SQL.
-- [ ] **Phase 6: Eval + UI + Polish** — LLM-judge metrics and abstention accuracy, eval runner reports, nightly workflow, Streamlit UI, README, demo script.
+- [x] **Phase 6: Eval + UI + Polish** — LLM-judge metrics and abstention accuracy, eval runner reports, nightly workflow, Streamlit UI, README, demo script.
   - Note: the judge settings (`JUDGE_PROVIDER`, `JUDGE_MODEL`) and the settings validation **judge ≠ generator** are added in this phase. They were deliberately left out of Phase 1.

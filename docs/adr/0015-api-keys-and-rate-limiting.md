@@ -1,6 +1,6 @@
 # ADR-0015: API keys and fixed-window rate limiting with an in-process fallback
 
-- **Status:** Accepted
+- **Status:** Accepted (amended in Phase 6: `bypass_cache` requires an admin key)
 - **Date:** 2026-12-20
 - **Related:** [ADR-0006](0006-generational-semantic-cache.md), [ADR-0008](0008-observability-and-evaluation.md), [architecture.md §8](../architecture.md#8-redis)
 

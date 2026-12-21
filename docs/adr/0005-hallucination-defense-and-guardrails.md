@@ -1,6 +1,6 @@
 # ADR-0005: Three-layer hallucination defense and input/output guardrails
 
-- **Status:** Accepted (amended in Phase 4: calibrated threshold bound to the reranker, verdicts, input-guard scoring, cross-lingual quotes, output-guard details)
+- **Status:** Accepted (amended in Phase 4: calibrated threshold bound to the reranker, verdicts, input-guard scoring, cross-lingual quotes, output-guard details; amended in Phase 6: injection-classifier measurement, classifier kept off)
 - **Date:** 2026-12-19
 - **Related:** [ADR-0004](0004-hybrid-retrieval-rrf-rerank.md), [ADR-0006](0006-generational-semantic-cache.md), [ADR-0007](0007-provider-agnostic-ports.md)
 

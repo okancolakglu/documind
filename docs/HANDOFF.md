@@ -1,9 +1,30 @@
-# Handoff: end of Phase 5 (2026-12-20)
+# Handoff: end of Phase 6 (2026-12-21)
 
 Read this first in a new session, then [CLAUDE.md](../CLAUDE.md). CLAUDE.md, the ADRs and
 `docs/architecture.md` remain the source of truth. This file records what they do not yet
-say: decisions taken in conversation, open issues, and what Phase 6 needs to know. The Phase 4
-handoff follows below §P5 unchanged, as history; where it says "Phase 5 needs", §P5 supersedes.
+say. §P6 is current; §P5 and the Phase 4 handoff below are kept unchanged, as history.
+
+## P6. Phase 6: state at the end
+
+- **All six phases are done** (CLAUDE.md roadmap). Commits are local; the user pushes.
+- **Results** the README and ADRs cite are frozen in [docs/results/](results/):
+  `phase6/` (answer-level run, `eval_runs` 0d8dac68, holdout retrieval),
+  `injection-guard-4d21daf/`, `hardware-limit-4d21daf/`. `evals/reports/` is gitignored
+  scratch.
+- **Decisions to keep** (user, 2026-12-21): no paid APIs (local judge `gemma3:12b`);
+  AGPL-3.0; `OLLAMA_NUM_PARALLEL=1`; the pre-registered kappa rule (judge = appendix only,
+  kappa 0.00); the judge runs on config C only; gte stays the reranker and the evidence
+  threshold stays 0.40 (not tuned on the holdout); the injection classifier stays off and is not
+  tuned (ADR-0005).
+- **Not done, by decision:** the concurrent load test. On this 16 GB laptop the stack needs
+  8.6 GB of commit over the idle machine and 8.0 GB was free; it was the last attempt. The
+  README marks the `NUM_PARALLEL=1` queueing effect as an estimate.
+- **Used test sets:** `qa_holdout_v1` (retrieval/abstention) and `cache_pairs_holdout_v1`
+  have been read. A change made because of them needs a new holdout first.
+- **Future work** (in the README and ADRs): per-language refusal text; a larger Turkish
+  legitimate-question set and a Turkish-capable injection classifier; a cross-encoder pair
+  check before L2 can serve; llama-server with `--cache-ram` or vLLM instead of Ollama's
+  growing prompt cache; an artifact-store copy of the bge-m3 safetensors.
 
 ## P5. Phase 5: what was done, measured and decided
 
@@ -156,7 +177,7 @@ handoff follows below §P5 unchanged, as history; where it says "Phase 5 needs",
    - give file paths as absolute paths;
    - start every shell command with `cd /c/dev/documind &&`.
 
-   `C:\Users\oknco\OneDrive\Desktop\documind` is a **stale copy** of the first 11 doc files.
+   The older copy under the user's OneDrive desktop (`...\OneDrive\Desktop\documind`) is a **stale copy** of the first 11 doc files.
    Never write to it, and do not delete or move anything there without asking. An
    assistant memory note pointing here was saved under the old project path, so a session
    opened in `C:\dev\documind` will not see it. This file replaces it.
@@ -184,7 +205,7 @@ handoff follows below §P5 unchanged, as history; where it says "Phase 5 needs",
      the GPU, so "CPU only" assumptions about generation speed do not hold here. Embeddings
      and the reranker still run on the CPU.
    - Ollama 0.40.25 is installed natively. `ollama` is not on the PATH of the agent's shell;
-     use `C:\Users\oknco\AppData\Local\Programs\Ollama\ollama.exe`.
+     use the full path, `%LOCALAPPDATA%\Programs\Ollama\ollama.exe`.
    - For measurements the tray app was stopped, and the server was started with
      `OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_NUM_PARALLEL=1 ollama serve` (user rule: one model in
      memory, measurements strictly one after another, report free RAM before and after).
