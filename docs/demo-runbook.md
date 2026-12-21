@@ -2,8 +2,29 @@
 
 The real stack (bge-m3 + gte on the GPU in the host API, qwen3.5:4b in Ollama, Streamlit UI)
 fits on the development machine (16 GB RAM, 8 GB VRAM), but only with little room. This page
-is the start-up order and the checks that made the Phase 6 demo and load test run without
-running out of memory. Every number was measured on that machine on 2026-12-21.
+is the go / no-go check, the start-up order and the checks that made the Phase 6 demo run
+without running out of memory. Every number was measured on that machine on 2026-12-21.
+
+## Go / no-go: check before a live demo
+
+On the idle machine (Docker with postgres + redis, no model in `ollama ps`):
+
+| condition | required | why |
+|---|---|---|
+| available RAM | **≥ 3 GB** | the API's model loading dips available RAM by ~2.7 GB at its peak |
+| commit headroom (limit − used) | **≥ 10 GB** | API + qwen took commit 8.6 GB above the idle machine; plus a 1.5 GB margin |
+
+Read both with `scripts/_memory.py` (`sample()`), or from the first lines of the watchdog
+log. **If either condition fails, do not start the live demo: present it from the screenshots
+in [docs/images/ui/](images/ui/)** (documents, an answered question, an L1 hit, a refusal, a
+blocked injection). They were taken from the real stack on 2026-12-21.
+
+Evidence for the 10 GB (2026-12-21, `4d21daf`,
+[docs/results/hardware-limit-4d21daf/](results/hardware-limit-4d21daf/)): idle commit
+15.62 / 23.61 GB, so 8.0 GB of headroom (available 3.32 GB). API ready: 20.70 GB. While qwen
+loaded, commit reached **24.24 / 24.21 GB** (Windows had grown the limit by 0.6 GB) with 1.04
+GB of RAM still available. The watchdog's commit guard stopped the run before the first query.
+The earlier, successful demo did not log commit, so it says nothing either way.
 
 ## What uses the memory
 
@@ -24,9 +45,11 @@ Unloading the model (`ollama stop <model>`) ends the runner and empties the cach
 ## Start-up order
 
 1. Close the browser and other large programs. Check: `docker ps` shows postgres and redis
-   only, `ollama ps` shows no model, at least 3 GB available RAM.
-2. Start the watchdog first (`scripts/ram_watchdog.py PIDFILE LOG --floor-gb 0.5`) and append
-   the PID of every process you start to PIDFILE. It never stops anything not listed.
+   only, `ollama ps` shows no model, and the go / no-go conditions above hold.
+2. Start the watchdog first
+   (`scripts/ram_watchdog.py PIDFILE LOG --floor-gb 0.5 --commit-floor-gb 1.0`) and append
+   the PID of every process you start to PIDFILE. It stops them when available RAM falls
+   below 0.5 GB or commit headroom below 1 GB, and never stops anything not listed.
 3. **API** on the host (uvicorn on 127.0.0.1:8001, `DEVICE=cuda`). Wait for `/ready`.
 4. **Wait 30 s** and check that available RAM stays flat (measured 3.45–3.73 GB). The model
    loading has finished only when it does.
@@ -61,9 +84,10 @@ it.
 The watchdog logs every 5 s:
 
 - `min_avail`: the floor applies to this;
-- `max_commit=used/limit`: Windows commit charge. After the first load-test cell the API held
-  6.4 GB of private commit with a 0.2 GB working set (paged out under pressure), so commit,
-  not RAM, can be the first limit to hit;
+- `max_commit=used/limit`: Windows commit charge; the commit guard applies to limit − used.
+  After the first load-test cell the API held 6.4 GB of private commit with a 0.2 GB working
+  set (paged out under pressure), and on 2026-12-21 commit hit its limit with 1 GB of RAM
+  still available: commit, not RAM, can be the first limit to hit;
 - `max_runner_rss`: `llama-server` + `ollama` resident size, where the prompt cache shows up.
   A probe that only looks at processes named `ollama*` misses `llama-server`.
 

@@ -228,7 +228,10 @@ CI runs two tiers ([ADR-0008](docs/adr/0008-observability-and-evaluation.md)):
   model with vLLM, whose KV cache has a fixed GPU budget.
 - **Memory probes must count `llama-server`.** `scripts/ram_watchdog.py` and
   `scripts/load_test.py` log available RAM, the Windows commit charge (used / limit) and the
-  resident size of `llama-server` + `ollama`. After the first load-test cell the API process
+  resident size of `llama-server` + `ollama`. The watchdog stops the processes it is given when
+  available RAM falls below 0.5 GB or commit headroom below 1 GB. Before a live demo,
+  [docs/demo-runbook.md](docs/demo-runbook.md) requires ≥ 3 GB available and ≥ 10 GB of commit
+  headroom, else the demo uses the screenshots. After the first load-test cell the API process
   held 6.4 GB of private commit with a 0.2 GB working set (paged out under pressure), so commit
   can run out before RAM does.
 - **Hardware limit: no concurrent load test on this machine.** `scripts/load_test.py` (1/2/4
@@ -248,7 +251,7 @@ CI runs two tiers ([ADR-0008](docs/adr/0008-observability-and-evaluation.md)):
   the commit charge still reached it. The run's guard (stop below 1 GB of commit headroom)
   stopped it before the first query. The peak increase over the idle machine was **8.6 GB**.
   The start condition for the load test was headroom ≥ peak increase + 1.5 GB = 10.1 GB, against
-  the 8.1 GB available, so the load test was not started. It was the last attempt, by decision.
+  8.0 GB on the idle machine (8.1 GB after teardown), so the load test was not started. It was the last attempt, by decision.
   Single-client latencies are the Phase 5 numbers in [Latency (Phase 5)](#latency-phase-5)
   (miss 2 407 / 5 507 ms p50 / p95, L1 hit 3.5 / 4.4 ms).
 
