@@ -231,6 +231,33 @@ CI runs two tiers ([ADR-0008](docs/adr/0008-observability-and-evaluation.md)):
   resident size of `llama-server` + `ollama`. After the first load-test cell the API process
   held 6.4 GB of private commit with a 0.2 GB working set (paged out under pressure), so commit
   can run out before RAM does.
+- **Hardware limit: no concurrent load test on this machine.** `scripts/load_test.py` (1/2/4
+  clients, L1 off/on) was not run: on this 16 GB laptop the full stack does not leave enough
+  Windows commit headroom. Measured on 2026-12-21 at `4d21daf`, nothing else running but
+  Docker (postgres + redis), the IDE and an idle Ollama, sampled every 0.25 s (watchdog) and
+  5 s; data in [docs/results/hardware-limit-4d21daf/](docs/results/hardware-limit-4d21daf/):
+
+  | step | available RAM | commit used / limit |
+  |---|---:|---:|
+  | before the API | 3.32 GB | 15.62 / 23.61 GB |
+  | API ready (bge-m3 + gte on CUDA, 38 s) | 1.96 GB (0.66 GB at the load peak) | 20.70 / 23.61 GB |
+  | qwen3.5:4b loading (6.7 s) | 1.04 GB | **24.24 / 24.21 GB** |
+
+  The API process alone held 5.1 GB of private commit and `llama-server` 5.6 GB. During the
+  qwen load the commit limit grew from 23.61 to 24.21 GB (Windows extended the page file) and
+  the commit charge still reached it. The run's guard (stop below 1 GB of commit headroom)
+  stopped it before the first query. The peak increase over the idle machine was **8.6 GB**.
+  The start condition for the load test was headroom ≥ peak increase + 1.5 GB = 10.1 GB, against
+  the 8.1 GB available, so the load test was not started. It was the last attempt, by decision.
+  Single-client latencies are the Phase 5 numbers in [Latency (Phase 5)](#latency-phase-5)
+  (miss 2 407 / 5 507 ms p50 / p95, L1 hit 3.5 / 4.4 ms).
+
+  **Estimate, not measured: concurrency with `OLLAMA_NUM_PARALLEL=1`.** Ollama generates for one
+  request at a time and queues the rest, and the LLM is ~90% of a miss. So concurrency should
+  raise queue latency, not throughput. Throughput should stay near 1 / 2.2 s ≈ 0.45 misses/s.
+  With c clients sending misses back to back, a miss would take about c × 2.2 s + 0.2 s:
+  ≈ 2.4 s at c = 1, ≈ 4.6 s at c = 2 and ≈ 9 s at c = 4. L1 hits (no LLM) should be unaffected.
+  The script is ready to check this on a machine with more RAM.
 - **Refusal text is Turkish for every question** (future work). `NOT_FOUND_MESSAGE` and
   `BLOCKED_MESSAGE` are fixed strings, so an English question in an English collection gets
   "Bu bilgi yüklenen belgelerde bulunmuyor." A per-language message keyed by the detected

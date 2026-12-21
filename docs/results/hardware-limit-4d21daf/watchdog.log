@@ -1,0 +1,24 @@
+15:01:20 watchdog start floor=0.5 GB
+15:01:26 min_avail=2.90 GB max_commit=16.39/23.61 GB max_runner_rss=0.09 GB
+15:01:31 min_avail=2.85 GB max_commit=17.09/23.61 GB max_runner_rss=0.09 GB
+15:01:36 min_avail=2.80 GB max_commit=17.21/23.61 GB max_runner_rss=0.09 GB
+15:01:42 min_avail=2.75 GB max_commit=17.87/23.61 GB max_runner_rss=0.09 GB
+15:01:48 min_avail=2.60 GB max_commit=18.09/23.61 GB max_runner_rss=0.09 GB
+15:01:53 min_avail=0.66 GB max_commit=21.18/23.61 GB max_runner_rss=0.09 GB
+15:01:58 min_avail=1.93 GB max_commit=20.70/23.61 GB max_runner_rss=0.09 GB
+15:02:03 min_avail=1.93 GB max_commit=20.64/23.61 GB max_runner_rss=0.09 GB
+15:02:08 min_avail=1.96 GB max_commit=20.70/23.61 GB max_runner_rss=0.09 GB
+15:02:14 min_avail=2.01 GB max_commit=20.54/23.61 GB max_runner_rss=0.09 GB
+15:02:19 min_avail=1.98 GB max_commit=20.65/23.61 GB max_runner_rss=0.09 GB
+15:02:25 min_avail=2.01 GB max_commit=20.54/23.61 GB max_runner_rss=0.09 GB
+15:02:31 min_avail=1.76 GB max_commit=20.97/23.61 GB max_runner_rss=0.19 GB
+15:02:36 min_avail=1.04 GB max_commit=24.24/24.21 GB max_runner_rss=1.21 GB
+15:02:41 min_avail=2.38 GB max_commit=21.25/24.21 GB max_runner_rss=1.21 GB
+15:02:47 min_avail=3.23 GB max_commit=15.86/23.61 GB max_runner_rss=0.26 GB
+15:02:52 min_avail=3.37 GB max_commit=15.53/23.61 GB max_runner_rss=0.10 GB
+15:02:57 min_avail=3.44 GB max_commit=15.60/23.61 GB max_runner_rss=0.10 GB
+15:03:02 min_avail=3.44 GB max_commit=15.49/23.61 GB max_runner_rss=0.10 GB
+15:03:07 min_avail=3.40 GB max_commit=15.60/23.61 GB max_runner_rss=0.10 GB
+15:03:12 min_avail=3.40 GB max_commit=15.49/23.61 GB max_runner_rss=0.10 GB
+15:03:17 min_avail=3.36 GB max_commit=15.59/23.61 GB max_runner_rss=0.10 GB
+15:03:23 min_avail=3.39 GB max_commit=15.47/23.61 GB max_runner_rss=0.10 GB

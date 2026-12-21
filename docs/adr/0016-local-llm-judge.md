@@ -95,7 +95,9 @@ selectable (`JUDGE_PROVIDER`), but they are not the default and are not called i
     without one, the output fails validation, goes to the repair turn and then becomes a
     counted `judge_error`.
 - **Full working setup of the judge run** (also written per pass to
-  `evals/reports/phase6/judge_manifest.json`, the runner part parsed from server.log):
+  `evals/reports/phase6/judge_manifest.json`, frozen copy in
+  [docs/results/phase6/full/judge_manifest.json](../results/phase6/full/judge_manifest.json); the
+  runner part parsed from server.log):
   Ollama 0.40.25; `gemma3:12b` digest `b92b2185…`; `num_ctx` 4608; seed 20261220; temperature
   0; max output 1024; `keep_alive` 0; `OLLAMA_NUM_PARALLEL=1` (runner `-np 1`); mmap off
   (forced by Ollama on Windows + CUDA); offload not set, llama.cpp's fit chose 30/49 layers on

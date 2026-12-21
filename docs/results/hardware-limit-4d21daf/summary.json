@@ -1,0 +1,45 @@
+{
+  "api_pid": 11420,
+  "watchdog_pid": 5428,
+  "api_ready_s": 38.1,
+  "qwen_load_s": 6.7,
+  "aborted": true,
+  "baseline_commit_used": 15.62,
+  "baseline_avail": 3.32,
+  "max_commit_used": 21.04,
+  "max_increase": 5.42,
+  "commit_limit_min": 23.61,
+  "commit_limit_max": 24.21,
+  "min_avail_run": 1.96,
+  "max_llama_rss": 1.11,
+  "max_llama_private": 5.56,
+  "max_api_private": 5.07,
+  "after_avail": 3.39,
+  "after_headroom": 8.14,
+  "per_phase": {
+    "baseline": {
+      "min_avail": 3.32,
+      "max_used": 15.62
+    },
+    "api_start": {
+      "min_avail": 2.38,
+      "max_used": 19.6
+    },
+    "stable_30s": {
+      "min_avail": 1.96,
+      "max_used": 20.7
+    },
+    "warm_qwen": {
+      "min_avail": 2.01,
+      "max_used": 21.04
+    },
+    "teardown": {
+      "min_avail": 3.29,
+      "max_used": 15.68
+    },
+    "after": {
+      "min_avail": 3.39,
+      "max_used": 15.47
+    }
+  }
+}
