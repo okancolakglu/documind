@@ -12,33 +12,55 @@ class LowMemoryError(RuntimeError):
     """Raised before the next item when available RAM is below the floor."""
 
 
-def available_gb() -> float:
-    """Available physical memory (free + reclaimable standby), as Task Manager reports it."""
-    platform: str = sys.platform  # a plain str: the check must not narrow per platform
-    if platform == "win32":
-        import ctypes
+MEMINFO = Path("/proc/meminfo")
 
-        class MemoryStatus(ctypes.Structure):
-            _fields_ = [
-                ("dwLength", ctypes.c_ulong),
-                ("dwMemoryLoad", ctypes.c_ulong),
-                ("ullTotalPhys", ctypes.c_ulonglong),
-                ("ullAvailPhys", ctypes.c_ulonglong),
-                ("ullTotalPageFile", ctypes.c_ulonglong),
-                ("ullAvailPageFile", ctypes.c_ulonglong),
-                ("ullTotalVirtual", ctypes.c_ulonglong),
-                ("ullAvailVirtual", ctypes.c_ulonglong),
-                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
-            ]
+if sys.platform == "win32":
+    # Defined only on Windows, so mypy with ``--platform linux`` (CI) never sees ``windll``.
+    import ctypes
 
-        status = MemoryStatus()
-        status.dwLength = ctypes.sizeof(MemoryStatus)
+    class _MemoryStatus(ctypes.Structure):
+        _fields_ = [
+            ("dwLength", ctypes.c_ulong),
+            ("dwMemoryLoad", ctypes.c_ulong),
+            ("ullTotalPhys", ctypes.c_ulonglong),
+            ("ullAvailPhys", ctypes.c_ulonglong),
+            ("ullTotalPageFile", ctypes.c_ulonglong),
+            ("ullAvailPageFile", ctypes.c_ulonglong),
+            ("ullTotalVirtual", ctypes.c_ulonglong),
+            ("ullAvailVirtual", ctypes.c_ulonglong),
+            ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+        ]
+
+    def _available_windows() -> float:
+        status = _MemoryStatus()
+        status.dwLength = ctypes.sizeof(_MemoryStatus)
         ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
         return float(status.ullAvailPhys) / 1024**3
-    for line in Path("/proc/meminfo").read_text().splitlines():
+
+
+def available_from_meminfo(path: Path) -> float:
+    """``MemAvailable`` from a Linux ``/proc/meminfo`` file, in GiB.
+
+    Raises ``NotImplementedError`` when the file or the field is missing (not Linux, or a
+    kernel older than 3.14): an unknown value must not silently disable the RAM guard.
+    """
+    try:
+        lines = path.read_text().splitlines()
+    except FileNotFoundError:
+        lines = []
+    for line in lines:
         if line.startswith("MemAvailable:"):
             return int(line.split()[1]) / 1024**2
-    return float("inf")
+    msg = f"available RAM is read from GlobalMemoryStatusEx (Windows) or {path} (Linux)"
+    raise NotImplementedError(msg)
+
+
+def available_gb() -> float:
+    """Available physical memory (free + reclaimable standby), as Task Manager reports it."""
+    if sys.platform == "win32":
+        return _available_windows()
+    else:  # if/else, not an early return: mypy then skips the other platform's branch
+        return available_from_meminfo(MEMINFO)
 
 
 def check(floor_gb: float, log_path: Path, label: str) -> float:

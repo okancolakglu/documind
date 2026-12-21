@@ -54,7 +54,10 @@ in an ADR and must be defensible.
 ### Definition of done (applies to every phase)
 
 - `uv run ruff check .` and `uv run ruff format --check .` pass
-- `uv run mypy src` passes (strict)
+- `uv run mypy src`, `uv run mypy evals` and `uv run mypy --platform linux src evals` pass
+  (strict; CI runs on Linux and also checks `--platform win32`). Platform-specific code is
+  split with `if sys.platform == "win32": ... else: ...` so mypy checks each branch on its
+  platform; no `type: ignore` for it
 - `uv run lint-imports` passes
 - `uv run pytest -m "not integration"` and `uv run pytest -m integration` are green
 - New behaviour has tests; no paid API calls anywhere in the test suite
@@ -201,6 +204,7 @@ docker compose up --build              # full stack: api, worker, postgres, redi
 uv run alembic upgrade head            # apply DB migrations
 uv run alembic upgrade head --sql      # render the migration DDL for review (no DB needed)
 uv run mypy evals                      # the eval code is type-checked too (CI)
+uv run mypy --platform linux src evals # what CI sees: we develop on Windows, CI runs Linux
 uv run python -m evals.tools.validate_dataset   # dataset checks against the frozen PDFs
 uv run python -m evals.runner --stage retrieval --configs vector,hybrid,hybrid_rerank \
     --database-url postgresql+asyncpg://documind:documind@localhost:5432/postgres   # nightly tier

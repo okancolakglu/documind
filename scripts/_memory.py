@@ -12,7 +12,6 @@
 
 from __future__ import annotations
 
-import ctypes
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,25 +30,29 @@ class MemorySample:
     runner_rss_gb: float
 
 
-def _commit_windows() -> tuple[float, float]:
-    class Status(ctypes.Structure):
-        _fields_ = (
-            ("length", ctypes.c_ulong),
-            ("load", ctypes.c_ulong),
-            ("total_phys", ctypes.c_ulonglong),
-            ("avail_phys", ctypes.c_ulonglong),
-            ("total_page", ctypes.c_ulonglong),
-            ("avail_page", ctypes.c_ulonglong),
-            ("total_virtual", ctypes.c_ulonglong),
-            ("avail_virtual", ctypes.c_ulonglong),
-            ("avail_extended", ctypes.c_ulonglong),
-        )
+if sys.platform == "win32":
+    # Defined only on Windows, so mypy with ``--platform linux`` never sees ``windll``.
+    import ctypes
 
-    status = Status()
-    status.length = ctypes.sizeof(Status)
-    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))  # type: ignore[attr-defined,unused-ignore]
-    # On Windows the "page file" totals are the commit limit and the uncommitted remainder.
-    return (status.total_page - status.avail_page) / GIB, status.total_page / GIB
+    def _commit_windows() -> tuple[float, float]:
+        class Status(ctypes.Structure):
+            _fields_ = (
+                ("length", ctypes.c_ulong),
+                ("load", ctypes.c_ulong),
+                ("total_phys", ctypes.c_ulonglong),
+                ("avail_phys", ctypes.c_ulonglong),
+                ("total_page", ctypes.c_ulonglong),
+                ("avail_page", ctypes.c_ulonglong),
+                ("total_virtual", ctypes.c_ulonglong),
+                ("avail_virtual", ctypes.c_ulonglong),
+                ("avail_extended", ctypes.c_ulonglong),
+            )
+
+        status = Status()
+        status.length = ctypes.sizeof(Status)
+        ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+        # On Windows the "page file" totals are the commit limit and the uncommitted remainder.
+        return (status.total_page - status.avail_page) / GIB, status.total_page / GIB
 
 
 def _commit_linux() -> tuple[float, float]:
@@ -71,7 +74,10 @@ def runner_rss_gb() -> float:
 
 
 def sample() -> MemorySample:
-    used, limit = _commit_windows() if sys.platform == "win32" else _commit_linux()
+    if sys.platform == "win32":
+        used, limit = _commit_windows()
+    else:  # if/else, not a conditional expression: mypy then skips the other platform's branch
+        used, limit = _commit_linux()
     return MemorySample(
         available_gb=psutil.virtual_memory().available / GIB,
         commit_used_gb=used,

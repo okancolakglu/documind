@@ -325,6 +325,7 @@ uv run uvicorn documind.main:create_app --factory --reload
 
 uv run ruff check . && uv run ruff format --check .
 uv run mypy src && uv run mypy evals
+uv run mypy --platform linux src evals   # CI runs on Linux (and checks --platform win32)
 uv run lint-imports
 uv run pytest -m "not integration"     # unit, no Docker
 uv run pytest -m integration           # testcontainers: Postgres + pgvector, Redis
