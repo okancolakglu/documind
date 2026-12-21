@@ -160,6 +160,26 @@ in [docs/gpu-measurement.md](../gpu-measurement.md)).
   target without a GPU is unchanged. The "GPU" row of the alternatives below now reads as
   "measured, available where the hardware has one".
 
+## Loading straight onto the GPU (2026-12-21)
+
+On CUDA with float16 the weights now load with `device_map=<device>` (needs `accelerate`, in
+the `ml` extra) instead of being built in host RAM and then copied to the GPU
+(`providers/model_loading.py`). Measured on the host API with bge-m3 + gte, three start-ups
+each:
+
+| | lowest free RAM drop during start-up | resident host RAM after start-up | ready |
+|---|---|---|---|
+| copy to the GPU (before) | 3.88 / 3.14 / 3.13 GB | 2.38 / 2.55 / 2.53 GB | 15–17 s |
+| `device_map` | 1.41 / 2.83 / 1.43 GB | 1.03 / 1.52 / 1.44 GB | 12–15 s |
+
+Embeddings and rerank scores are bit-identical (max abs difference 0.0 on a fixed TR/EN set),
+device and dtype unchanged. `low_cpu_mem_usage` was tried first: transformers 5 drops it
+silently (meta-device init is already the default), so it is not passed.
+`use_kernels=False` is passed with `device_map`: otherwise transformers fetches unpinned
+kernels from the Hub (`kernels-community/activation`, `rotary`) on every load, 288 Hub
+requests and a 59 s start-up measured; on Windows no build matched and the original forward
+ran, on Linux different, unpinned code would. CPU and non-float16 CUDA keep the old path.
+
 ## Alternatives considered
 
 | Alternative | Why not |

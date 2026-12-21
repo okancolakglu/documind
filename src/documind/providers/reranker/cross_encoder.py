@@ -24,16 +24,17 @@ import anyio
 import anyio.to_thread
 
 from documind.core.errors import ProviderError
+from documind.providers.model_loading import cuda_load_kwargs
 
 
 def model_kwargs(device: str, cpu_dtype: Any, cuda_dtype: Any = None) -> dict[str, Any] | None:
-    """Force ``cpu_dtype`` on CPU and ``cuda_dtype`` (if given, e.g. float16) on CUDA;
-    otherwise keep the checkpoint's own dtype."""
+    """Force ``cpu_dtype`` on CPU and ``cuda_dtype`` (if given, e.g. float16) on CUDA,
+    loaded straight onto the GPU; otherwise keep the checkpoint's own dtype."""
     kind = device.split(":", 1)[0]
     if kind == "cpu":
         return {"dtype": cpu_dtype}
     if kind == "cuda" and cuda_dtype is not None:
-        return {"dtype": cuda_dtype}
+        return cuda_load_kwargs(device, cuda_dtype)
     return None
 
 

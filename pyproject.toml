@@ -28,7 +28,7 @@ dependencies = [
 [project.optional-dependencies]
 # Local embedding / reranking models. Torch comes from the CPU-only index (below): the CUDA
 # build from PyPI is ~2.5 GB larger and the containers run on CPU.
-ml = ["sentence-transformers>=3.3", "torch>=2.5"]
+ml = ["sentence-transformers>=3.3", "torch>=2.5", "accelerate>=1.2"]
 ui = [
     "streamlit>=1.40",
 ]

@@ -16,6 +16,7 @@ import anyio.to_thread
 
 from documind.core.errors import EmbeddingDimensionError, ProviderError
 from documind.providers.embeddings._common import ensure_dimensions
+from documind.providers.model_loading import cuda_load_kwargs
 
 
 class SentenceTransformerEmbeddingProvider:
@@ -36,13 +37,14 @@ class SentenceTransformerEmbeddingProvider:
         except ImportError as exc:  # pragma: no cover - depends on the optional extra
             msg = "sentence-transformers is not installed; install the 'ml' extra"
             raise ProviderError(msg) from exc
-        # float16 on CUDA when asked (half the VRAM, faster); CPU keeps the checkpoint dtype.
+        # float16 on CUDA when asked (half the VRAM, faster), loaded straight onto the GPU;
+        # CPU keeps the checkpoint dtype.
         fp16 = cuda_fp16 and device.split(":", 1)[0] == "cuda"
         self._model: Any = SentenceTransformer(
             model_name,
             device=device,
             revision=revision,
-            model_kwargs={"dtype": torch.float16} if fp16 else None,
+            model_kwargs=cuda_load_kwargs(device, torch.float16) if fp16 else None,
         )
         if max_seq_length is not None:
             # Activation memory grows with the longest input in a batch; the cap bounds it.

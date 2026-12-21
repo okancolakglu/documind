@@ -103,9 +103,13 @@ def test_cpu_always_loads_float32_weights(device: str, expected: object) -> None
 
 @pytest.mark.parametrize(
     ("device", "expected"),
-    [("cpu", {"dtype": "f32"}), ("cuda", {"dtype": "f16"}), ("cuda:0", {"dtype": "f16"})],
+    [
+        ("cpu", {"dtype": "f32"}),
+        ("cuda", {"dtype": "f16", "device_map": "cuda", "use_kernels": False}),
+        ("cuda:0", {"dtype": "f16", "device_map": "cuda:0", "use_kernels": False}),
+    ],
 )
-def test_cuda_loads_float16_when_asked(device: str, expected: object) -> None:
+def test_cuda_loads_float16_straight_onto_the_gpu_when_asked(device: str, expected: object) -> None:
     assert model_kwargs(device, "f32", "f16") == expected
 
 
@@ -113,7 +117,11 @@ def test_adapter_passes_float16_on_cuda() -> None:
     CrossEncoderReranker(
         "org/model", max_length=64, batch_size=2, device="cuda", concurrency=1, cuda_fp16=True
     )
-    assert StubCrossEncoder.instances[-1].kwargs["model_kwargs"] == {"dtype": "float16"}
+    assert StubCrossEncoder.instances[-1].kwargs["model_kwargs"] == {
+        "dtype": "float16",
+        "device_map": "cuda",
+        "use_kernels": False,
+    }
 
 
 def test_adapter_passes_float32_on_cpu() -> None:
