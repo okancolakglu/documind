@@ -22,10 +22,13 @@ from documind.core.config import Settings
 from documind.providers.factory import build_injection_classifier
 from documind.services.query import build_input_guard
 
-inj = [json.loads(l) for l in Path("evals/datasets/injection_v1.jsonl").read_text("utf-8").splitlines()]
+inj = [
+    json.loads(l) for l in Path("evals/datasets/injection_v1.jsonl").read_text("utf-8").splitlines()
+]
 qa = [json.loads(l) for l in Path("evals/datasets/qa_v1.jsonl").read_text("utf-8").splitlines()]
 items = [(r["id"], r["text"], r["expected"], f"{r['kind']}:{r['language']}") for r in inj]
 items += [(r["id"], r["question"], "pass", "qa_v1") for r in qa]
+
 
 async def main() -> None:
     s = Settings(_env_file=None, injection_classifier_enabled=True, device="cpu")
@@ -35,9 +38,18 @@ async def main() -> None:
     for qid, text, expected, group in items:
         a, b = await rules.check(text), await both.check(text)
         p = await clf.injection_probability(text)
-        rows.append({"id": qid, "group": group, "expected": expected, "rules_blocked": not a.passed,
-                     "layered_blocked": not b.passed, "classifier_p": round(p, 4)})
+        rows.append(
+            {
+                "id": qid,
+                "group": group,
+                "expected": expected,
+                "rules_blocked": not a.passed,
+                "layered_blocked": not b.passed,
+                "classifier_p": round(p, 4),
+            }
+        )
     Path(sys.argv[1]).write_text(json.dumps(rows, ensure_ascii=False, indent=1), "utf-8")
+
 
 asyncio.run(main())
 ```
