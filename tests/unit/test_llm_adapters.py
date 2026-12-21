@@ -1,4 +1,4 @@
-"""LLM adapters against mocked HTTP (respx). No network, no paid API (CLAUDE.md rule 3)."""
+"""LLM adapters against mocked HTTP (respx). No network, no paid API (CONTRIBUTING.md)."""
 
 from __future__ import annotations
 

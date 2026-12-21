@@ -1,4 +1,4 @@
-"""Every branch of the query path, with fake providers only (CLAUDE.md rule 3)."""
+"""Every branch of the query path, with fake providers only (CONTRIBUTING.md)."""
 
 from __future__ import annotations
 

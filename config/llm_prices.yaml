@@ -7,7 +7,7 @@
 # * Prices change; every entry names where and when it was read.
 local_providers: [ollama, fake]
 models:
-  # Source: Anthropic model table (Claude API skill reference, cached 2026-11-03).
+  # Source: Anthropic list prices as of 2026-11-03; check the current price page before use.
   anthropic/claude-opus-5-5: {input: 4.00, output: 20.00}
   anthropic/claude-sonnet-5-5: {input: 2.00, output: 10.00}
   anthropic/claude-haiku-5-5: {input: 0.10, output: 0.50}

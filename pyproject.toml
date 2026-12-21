@@ -142,7 +142,7 @@ source = ["documind"]
 branch = true
 
 # --------------------------------------------------------------------------- import-linter
-# Architecture contracts from CLAUDE.md, section 3. Enforced in CI with `lint-imports`.
+# Architecture contracts (CONTRIBUTING.md, "Dependency rules"). Enforced in CI with `lint-imports`.
 [tool.importlinter]
 root_packages = ["documind"]
 include_external_packages = true

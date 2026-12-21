@@ -317,6 +317,7 @@ settings: [.env.example](.env.example).
 ### Development and quality gates
 
 Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/).
+Rules, definition of done and all commands: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ```bash
 uv sync
@@ -356,6 +357,9 @@ evals/          corpus, datasets, metrics, judges, runner, gate, baselines
 scripts/        corpus download, benchmarks, load test, RAM watchdog
 docs/           architecture.md, adr/, results/ (frozen eval runs), images/, runbook
 ```
+
+Development was AI-assisted; all design decisions, evaluations and results were reviewed and
+verified by the author.
 
 ## License
 

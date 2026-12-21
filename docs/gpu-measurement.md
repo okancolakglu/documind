@@ -119,6 +119,6 @@ not attempted.
 
 The gain is large (rerank ~40×), but a CUDA image (torch cu132 layers of several GB) was not
 built: building and running it inside the 4.8 GiB Docker VM next to Postgres and Redis could not
-be verified to fit, and the VM memory is not raised (user decision). The host path above is the
+be verified to fit, and the VM memory is not raised (decision). The host path above is the
 measured and documented one; a `gpu` profile is added only once an image build has been
 verified.

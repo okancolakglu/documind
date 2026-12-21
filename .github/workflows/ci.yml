@@ -14,7 +14,7 @@ permissions:
 
 env:
   UV_FROZEN: "1"
-  # Paid LLM APIs are never called in CI (CLAUDE.md rule 3); fakes are the defaults.
+  # Paid LLM APIs are never called in CI (CONTRIBUTING.md); fakes are the defaults.
   LLM_PROVIDER: fake
   EMBEDDING_PROVIDER: fake
   RERANKER_PROVIDER: fake

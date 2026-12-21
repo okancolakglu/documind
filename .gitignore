@@ -28,6 +28,7 @@ evals/reports/
 # Editors / OS
 .idea/
 .vscode/
+.claude/
 .DS_Store
 Thumbs.db
 evals/.cache/

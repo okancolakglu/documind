@@ -24,7 +24,7 @@ it (or the ADRs in [adr/](adr/)) is not merged. Changes go through a new ADR fir
 
 ## 2. Layering
 
-Clean Architecture with dependency rules enforced by import-linter (see [CLAUDE.md](../CLAUDE.md)):
+Clean Architecture with dependency rules enforced by import-linter (see [CONTRIBUTING.md](../CONTRIBUTING.md)):
 
 | Layer | Package | May depend on |
 |---|---|---|

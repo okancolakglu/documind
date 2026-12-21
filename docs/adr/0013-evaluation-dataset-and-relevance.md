@@ -133,10 +133,14 @@ played no part in them.
 - 15 questions, same schema and categories: 5 `exact_term`, 4 `semantic`, 3 `multi_section`,
   3 `unanswerable`. At least one is `topic_exists`, and one or two are `cross_lingual`. The
   validator picks the composition rule by the dataset's file name.
-- **Authorship:** all 15 questions were written by an AI assistant, from a plain text search of
-  the PDFs, **without seeing any retrieval result**. A person then checked every evidence
-  quote and page against the PDFs. One correction came from that check: the h10 quote is
-  hyphenated in the PDF ("Quick-Start Guides").
+- **Authorship:** questions h01–h12 were drafted with an AI assistant and h13–h15 were written
+  by the author, all from a plain text search of the PDFs, **without seeing any retrieval
+  result**. The author verified every evidence quote and gold page against the PDFs. One
+  correction came from that check: the h10 quote is hyphenated in the PDF ("Quick-Start
+  Guides").
+  - *Correction (2026-12-21).* The dataset commit message (`727d944`) recorded all 15 questions
+    as AI drafts. That was wrong: h01–h12 were AI-assisted drafts, h13–h15 were written by the
+    author, and all evidence was verified by the author against the PDFs.
 - **Overlap with qa_v1** (same document and page) was checked before the commit:
   - h14 shares its gold sentence with q18 (İK p28, Md. 53). It was kept on purpose and noted
     in the row: q18 asks for the whole tier table and the payment rule, while h14 is a

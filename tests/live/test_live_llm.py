@@ -1,4 +1,4 @@
-"""Smoke tests against a real LLM. Never in CI (CLAUDE.md rule 3).
+"""Smoke tests against a real LLM. Never in CI (CONTRIBUTING.md).
 
 Run explicitly, for example against a local Ollama:
 

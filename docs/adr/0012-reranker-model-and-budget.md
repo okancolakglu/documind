@@ -246,7 +246,7 @@ test until it is classified as Hugging Face (needs a revision) or not.
   reranker means recalibrating the gate.
 - ADR-0004's "30 candidates" becomes 20, and its top-30 item is marked superseded by this ADR.
 - Defaults changed in `core/config.py` (`RERANKER_MODEL`, `RERANKER_REVISION` pinned,
-  `FUSION_TOP_K=20`), `.env.example`, `evals/runner.py` and CLAUDE.md.
+  `FUSION_TOP_K=20`), `.env.example`, `evals/runner.py` and the contributor guide.
 
 ## Verification
 

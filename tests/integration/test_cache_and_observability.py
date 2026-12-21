@@ -1,9 +1,10 @@
 """Phase 5 end to end on real Postgres and Redis 8: the answer cache (ADR-0006), API keys and
 rate limiting (ADR-0015), query_logs and /v1/metrics (ADR-0008).
 
-Fake embeddings, reranker and LLM only (CLAUDE.md rule 3). The fake embedding is a feature hash:
-similar questions are close but not identical, so the semantic-cache tests set a low threshold
-and assert the measured similarity, to show which rule decided.
+Fake embeddings, reranker and LLM only (no paid APIs in tests or CI, see CONTRIBUTING.md).
+The fake embedding is a feature hash: similar questions are close but not identical, so the
+semantic-cache tests set a low threshold and assert the measured similarity, to show which rule
+decided.
 """
 
 from __future__ import annotations

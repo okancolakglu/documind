@@ -158,7 +158,7 @@ regressions without paid API calls in CI.
 
 - Every architectural claim (hybrid, rerank, cache, evidence gate) is backed by a number.
 - Retrieval regressions are blocked before merge, deterministically and without cost.
-- Per-request cost and latency are queryable for the demo and for interviews.
+- Per-request cost and latency are queryable for demos and operations.
 
 **Negative / costs**
 
