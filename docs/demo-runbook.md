@@ -1,6 +1,6 @@
 # Demo runbook: real models on a 16 GB laptop
 
-The real stack (bge-m3 + gte on the GPU in the host API, qwen3.5:4b in Ollama, Streamlit UI)
+The real stack (bge-m3 + gte on the GPU in the host API, qwen3.5:4b in Ollama, and a UI container)
 fits on the development machine (16 GB RAM, 8 GB VRAM), but only with little room. This page
 is the go / no-go check, the start-up order and the checks that made the Phase 6 demo run
 without running out of memory. Every number was measured on that machine on 2026-12-21.
@@ -17,7 +17,8 @@ On the idle machine (Docker with postgres + redis, no model in `ollama ps`):
 Read both with `scripts/_memory.py` (`sample()`), or from the first lines of the watchdog
 log. **If either condition fails, do not start the live demo: present it from the screenshots
 in [docs/images/ui/](images/ui/)** (documents, an answered question, an L1 hit, a refusal, a
-blocked injection). They were taken from the real stack on 2026-12-21.
+blocked injection). They were taken from the real stack on 2026-12-21, with the Streamlit UI
+that the web frontend has since replaced (ADR-0017).
 
 Evidence for the 10 GB (2026-12-21, `4d21daf`,
 [docs/results/hardware-limit-4d21daf/](results/hardware-limit-4d21daf/)): idle commit
@@ -33,7 +34,7 @@ The earlier, successful demo did not log commit, so it says nothing either way.
 | host API, bge-m3 + gte float16 on CUDA, loaded with `device_map` (ADR-0012) | ~1.0–1.5 GB resident after start-up; the start-up itself dips free RAM by ~1.4 GB | ~1.8 GB |
 | qwen3.5:4b in Ollama (`num_ctx` 8192, `-np 1`) | ~1 GB at load | ~3.9 GB |
 | **llama-server prompt cache** | **~225 MiB per distinct RAG prompt**, kept until the model unloads; llama.cpp limit 8 GiB | – |
-| UI container | 56–66 MiB | – |
+| UI container (Streamlit, since replaced) | 56–66 MiB | – |
 
 The prompt cache is the part that grows. Ollama runs the model in a separate `llama-server`
 process that saves every finished prompt (~2.3k tokens for a RAG query) in a host-RAM cache.
@@ -56,7 +57,8 @@ Unloading the model (`ollama stop <model>`) ends the runner and empties the cach
 5. **Warm qwen** with the same options the API sends (`num_ctx` 8192, `think` false);
    otherwise the first real query reloads the model. `ollama ps` must show it 100% on the GPU.
    Measured: load 5.5–6.6 s, available RAM ~2.6 GB afterwards.
-6. **UI**: `UI_API_URL=http://host.docker.internal:8001 docker compose up -d --no-deps ui`.
+6. **UI**: `UI_API_URL=http://host.docker.internal:8001 docker compose up -d --no-deps web`,
+   then open <http://localhost:8080>.
    The container reaches the API bound to 127.0.0.1; do not bind the API to 0.0.0.0.
 
 The order matters more than the total: both models fit together (lowest available RAM
@@ -94,7 +96,7 @@ The watchdog logs every 5 s:
 ## Shutting down
 
 Stop the processes you started by PID (the watchdog kills the whole tree of a listed PID: a
-venv launcher starts the real Python as a child), `docker compose stop ui`, and leave
+venv launcher starts the real Python as a child), `docker compose stop web`, and leave
 postgres and redis running.
 
 ## For production
