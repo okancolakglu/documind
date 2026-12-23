@@ -23,6 +23,36 @@ results are reported with confidence intervals and their limits.
 - [Demo runbook](docs/demo-runbook.md): running the real models on a 16 GB machine
 - [Contributing](CONTRIBUTING.md): rules, definition of done, commands
 
+## Interface
+
+The web frontend (`src/documind/web`, [ADR-0017](docs/adr/0017-web-frontend-behind-a-proxy.md))
+ties every answer to its source: each citation is drawn as a thread to the quoted passage and
+page, and a refusal says which check stopped it. The interface is in Turkish.
+
+These screenshots show the demo mode (`/?demo`): **labelled sample data, not measurements**. The
+exception is the evaluation chart, which shows the results of the frozen report.
+
+![Ask: an answer with two citations, each linked by a thread to its source passage](docs/images/web/ask-answered.jpg)
+
+| | |
+|---|---|
+| ![Refusal with its reason](docs/images/web/ask-refused.jpg) | ![Blocked prompt injection](docs/images/web/ask-blocked.jpg) |
+| **Refused**: no passage reached the evidence threshold, so the LLM was not called | **Blocked**: a prompt injection stopped before retrieval |
+| ![Documents and ingestion status](docs/images/web/documents.jpg) | ![Rank fusion of vector and full-text search](docs/images/web/search.jpg) |
+| **Documents**: queued, processing, searchable or failed with the reason | **Search**: how RRF merges the vector and full-text rankings |
+| ![Operational metrics](docs/images/web/metrics.jpg) | ![Evaluation results with confidence intervals](docs/images/web/evaluation.jpg) |
+| **Metrics**: latency percentiles, cache hit rate, cost and guardrail verdicts | **Evaluation**: known and new questions, with 95% intervals |
+
+<details>
+<summary>On a phone</summary>
+
+<img src="docs/images/web/mobile.jpg" alt="The answer and its source passages on a phone" width="320">
+
+</details>
+
+<details>
+<summary>The real models, in the Streamlit UI (2026-12-21)</summary>
+
 | | |
 |---|---|
 | ![Documents](docs/images/ui/1-documents.png) | ![Answer with verified citations](docs/images/ui/2a-answered.png) |
@@ -31,6 +61,8 @@ results are reported with confidence intervals and their limits.
 | The same question again: L1 exact hit | No document gives this threshold: the gate passes it (0.409), the LLM refuses |
 | ![Blocked injection](docs/images/ui/2d-injection.png) | |
 | A prompt injection blocked by the input guard | |
+
+</details>
 
 ## Architecture
 
@@ -160,7 +192,7 @@ retires every cached answer of that collection.
   concrete adapter is imported only by `providers/factory.py`.
 - The UI talks to the API over HTTP only, and no layer depends on the UI.
 
-These rules are 7 import-linter contracts in `pyproject.toml`; `lint-imports` runs in the CI
+These rules are 8 import-linter contracts in `pyproject.toml`; `lint-imports` runs in the CI
 lint job, so a violating import fails the build. Routers hold no business logic: they parse
 input, call one service and map the result (a review rule, not a contract).
 
