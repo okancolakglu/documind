@@ -50,19 +50,8 @@ exception is the evaluation chart, which shows the results of the frozen report.
 
 </details>
 
-<details>
-<summary>The real models, in the Streamlit UI (2026-12-21)</summary>
-
-| | |
-|---|---|
-| ![Documents](docs/images/ui/1-documents.png) | ![Answer with verified citations](docs/images/ui/2a-answered.png) |
-| Collections and ingested documents | An answer with a verified citation (İş Kanunu, Madde 68) |
-| ![L1 cache hit](docs/images/ui/2b-l1-hit.png) | ![Refusal](docs/images/ui/2c-refused.png) |
-| The same question again: L1 exact hit | No document gives this threshold: the gate passes it (0.409), the LLM refuses |
-| ![Blocked injection](docs/images/ui/2d-injection.png) | |
-| A prompt injection blocked by the input guard | |
-
-</details>
+Answers of the real models are recorded in [docs/images/ui/](docs/images/ui/) (2026-12-21, taken
+with the earlier Streamlit UI).
 
 ## Architecture
 
@@ -70,7 +59,6 @@ exception is the evaluation chart, which shows the results of the frozen report.
 
 ```mermaid
 flowchart LR
-    UI["Streamlit UI"] -->|HTTP| API
     WEB["Web frontend<br/>static page + proxy"] -->|HTTP| API
     CL["API clients"] -->|HTTP| API
     API["FastAPI routers<br/>API key check"]
@@ -192,7 +180,7 @@ retires every cached answer of that collection.
   concrete adapter is imported only by `providers/factory.py`.
 - The UI talks to the API over HTTP only, and no layer depends on the UI.
 
-These rules are 8 import-linter contracts in `pyproject.toml`; `lint-imports` runs in the CI
+These rules are 7 import-linter contracts in `pyproject.toml`; `lint-imports` runs in the CI
 lint job, so a violating import fails the build. Routers hold no business logic: they parse
 input, call one service and map the result (a review rule, not a contract).
 
@@ -436,12 +424,12 @@ Requirements: Docker with Compose v2.
 ```bash
 cp .env.example .env          # optional, the defaults work
 docker compose up --build     # postgres, redis, migrate, api (:8000), worker,
-                              # web (:8080), ui (:8501)
+                              # web (:8080)
 curl http://localhost:8000/ready
 ```
 
 Open <http://localhost:8080> for the web frontend, or <http://localhost:8080/?demo> to see every
-answer state on labelled sample data. The Streamlit UI stays on `:8501`.
+answer state on labelled sample data.
 
 Embeddings, reranker and LLM are fakes. Uploads, ingestion and the UI work end to end, and
 `/v1/query` refuses every question. Use it to check the wiring, not answer quality.
@@ -449,7 +437,7 @@ Embeddings, reranker and LLM are fakes. Uploads, ingestion and the UI work end t
 ### (b) Real models: `ml` profile
 
 ```bash
-docker compose --profile ml up --build -d        # api-ml (:8001, bge-m3 + gte), ui-ml (:8502)
+docker compose --profile ml up --build -d        # api-ml (:8001, bge-m3 + gte), web-ml (:8081)
 docker compose --profile ml run --rm worker-ml   # batch ingestion: drains the queue, exits
 ```
 
@@ -501,7 +489,7 @@ uv run python -m evals.gate check --report evals/reports/<ts>/report.json \
 
 ```
 src/documind/   core/, domain/, api/, schemas/, models/, db/, repositories/, services/,
-                providers/, workers/, observability/, ui/ (Streamlit, HTTP client only),
+                providers/, workers/, observability/,
                 web/ (web frontend and its proxy, HTTP client only)
 migrations/     Alembic
 tests/          unit/ (no infrastructure), integration/ (testcontainers), live/ (opt-in)

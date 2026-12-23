@@ -1,4 +1,4 @@
-"""Settings of the web frontend, from the environment only (``UI_*``, as for the Streamlit UI)."""
+"""Settings of the web frontend, from the environment only (``UI_*``)."""
 
 from __future__ import annotations
 

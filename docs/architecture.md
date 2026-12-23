@@ -42,7 +42,6 @@ Concrete adapters are chosen **only** in `providers/factory.py`.
 ```mermaid
 flowchart LR
     subgraph Clients
-        UI["Streamlit UI"]
         WEB["Web frontend + proxy<br/>(ADR-0017)"]
         EXT["API clients"]
         EVAL["Eval runner"]
@@ -81,7 +80,6 @@ flowchart LR
     PG[("PostgreSQL 17 + pgvector")]
     RD[("Redis 8 + RediSearch")]
 
-    UI --> MW
     WEB --> MW
     EXT --> MW
     EVAL --> RET
@@ -180,7 +178,7 @@ See [ADR-0001](adr/0001-postgres-ingestion-queue.md), [ADR-0002](adr/0002-atomic
   ```
 
   `latest_job` is the job with the highest `id` for the document. It is `null` only if no job
-  exists. The UI shows "re-processing" when `status = READY` and `latest_job.status` is `QUEUED`
+  exists. A client can show "re-processing" when `status = READY` and `latest_job.status` is `QUEUED`
   or `RUNNING`.
 
 ```mermaid

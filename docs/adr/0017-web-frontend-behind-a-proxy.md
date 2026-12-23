@@ -1,12 +1,12 @@
 # ADR-0017: Web frontend served by an allowlisting proxy
 
-- **Status:** Accepted
+- **Status:** Accepted (amended 2026-12-23: Streamlit retired)
 - **Date:** 2026-12-23
 - **Related:** [ADR-0005](0005-hallucination-defense-and-guardrails.md), [ADR-0008](0008-observability-and-evaluation.md), [ADR-0015](0015-api-keys-and-rate-limiting.md)
 
 ## Context
 
-The Streamlit UI works, but its layout and interaction are limited to what Streamlit offers. The
+The Streamlit UI worked, but its layout and interaction are limited to what Streamlit offers. The
 product's claim (every answer is traced to a passage, or refused) needs a UI that can draw that
 link. A browser UI brings three constraints:
 
@@ -42,7 +42,10 @@ of API calls. The browser only talks to this process.
 The process has no user login. Anyone who can reach it uses its keys, so Compose publishes it on
 `127.0.0.1` only.
 
-The Streamlit UI stays for now. Both are HTTP clients of the same API.
+> **Amended 2026-12-23:** the Streamlit UI (`documind.ui`) first stayed beside this one and is now
+> removed, with its image, its `ui` extra and the `ui` / `ui-ml` services. `web-ml` serves this
+> frontend against the real-model API. The cache-bypass checkbox went with it; the API option
+> remains for admin clients.
 
 ## Alternatives considered
 
@@ -64,7 +67,6 @@ The Streamlit UI stays for now. Both are HTTP clients of the same API.
 
 - One more container.
 - JavaScript is not type-checked. Larger growth of the frontend would need a build step.
-- Two UIs to keep working until Streamlit is retired.
 - All browser users share one API key, hence one rate limit (60 requests per minute).
 
 **Risks and mitigations**

@@ -31,9 +31,6 @@ dependencies = [
 # Local embedding / reranking models. Torch comes from the CPU-only index (below): the CUDA
 # build from PyPI is ~2.5 GB larger and the containers run on CPU.
 ml = ["sentence-transformers>=3.3", "torch>=2.5", "accelerate>=1.2"]
-ui = [
-    "streamlit>=1.40",
-]
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu" }]
@@ -55,7 +52,6 @@ dev = [
     "pymupdf-fonts>=1.0.5",
     "respx>=0.22",
     "types-pyyaml>=6.0",
-    "streamlit>=1.40",
     "psutil>=7.0",  # scripts/_memory.py (load test, RAM watchdog)
     "types-psutil>=7.0",
 ]
@@ -199,31 +195,6 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-# The UI is a client of the public HTTP API, nothing more: it may not reach into any other
-# layer (and so cannot bypass the API's auth, rate limit or guardrails).
-name = "UI talks to the API over HTTP only"
-type = "forbidden"
-source_modules = ["documind.ui"]
-forbidden_modules = [
-    "fastapi",
-    "sqlalchemy",
-    "redis",
-    "asyncpg",
-    "documind.main",
-    "documind.core",
-    "documind.api",
-    "documind.domain",
-    "documind.schemas",
-    "documind.models",
-    "documind.db",
-    "documind.repositories",
-    "documind.services",
-    "documind.providers",
-    "documind.workers",
-    "documind.observability",
-]
-
-[[tool.importlinter.contracts]]
 name = "No layer depends on the UI"
 type = "forbidden"
 source_modules = [
@@ -240,10 +211,11 @@ source_modules = [
     "documind.workers",
     "documind.observability",
 ]
-forbidden_modules = ["documind.ui", "documind.web", "streamlit"]
+forbidden_modules = ["documind.web"]
 
 [[tool.importlinter.contracts]]
-# Same rule for the web frontend's proxy (ADR-0017).
+# The web frontend is a client of the public HTTP API, nothing more (ADR-0017): it may not reach
+# into any other layer, and so cannot bypass the API's auth, rate limit or guardrails.
 name = "Web frontend talks to the API over HTTP only"
 type = "forbidden"
 source_modules = ["documind.web"]
@@ -252,8 +224,6 @@ forbidden_modules = [
     "sqlalchemy",
     "redis",
     "asyncpg",
-    "streamlit",
-    "documind.ui",
     "documind.main",
     "documind.core",
     "documind.api",
