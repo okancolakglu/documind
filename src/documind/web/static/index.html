@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DocuMind</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%2315181a'/%3E%3Cpath d='M8 17l6 6 11-14' fill='none' stroke='%233ecf8e' stroke-width='4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=JetBrains+Mono:wght@400;600&amp;display=swap">
+<link rel="stylesheet" href="/static/app.css">
+<script type="module" src="/static/app.js"></script>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="wrap">
+<header>
+  <div class="top"><a class="brand" href="/">DocuMind</a><span class="sample" id="demo-label" hidden>Örnek veri, API kullanılmıyor</span><a class="mode" id="mode" href="?demo">Örnek verilerle gez</a></div>
+  <nav aria-label="Ekranlar">
+    <a href="#sor">Sor</a>
+    <a href="#belgeler">Belgeler</a>
+    <a href="#arama">Arama</a>
+    <a href="#olcum">Ölçüm</a>
+  </nav>
+  <noscript><p class="err">Bu arayüz JavaScript ile çalışır.</p></noscript>
+</header>
+<main>
+
+<section id="v-sor" aria-label="Sor" hidden>
+  <div id="desk">
+    <svg id="threads" aria-hidden="true"></svg>
+    <div>
+      <form id="ask">
+        <label for="q" class="vh">Sorun</label>
+        <textarea id="q" rows="3" maxlength="20000" placeholder="Belgelerine bir soru sor"></textarea>
+        <div class="row gap">
+          <label>Koleksiyon<select id="qc"></select></label>
+          <label>Arama yöntemi<select id="qm"><option value="hybrid_rerank">Hibrit + yeniden sıralama</option><option value="hybrid">Hibrit</option><option value="vector">Yalnızca vektör</option></select></label>
+          <button class="btn" id="go">Sor</button>
+        </div>
+      </form>
+      <div class="picks" id="picks" role="group" aria-label="Örnek sorular" hidden></div>
+      <div id="result" aria-live="polite"></div>
+    </div>
+    <div class="sheets" id="sheets"></div>
+  </div>
+  <div class="proof" id="proof"></div>
+</section>
+
+<section id="v-belgeler" aria-label="Belgeler" hidden>
+  <div id="docs">
+    <div>
+      <div class="folders" id="folders" role="group" aria-label="Koleksiyonlar"></div>
+      <form class="newc" id="newc">
+        <h2 class="sub">Yeni koleksiyon</h2>
+        <label>Ad<input type="text" id="cn" maxlength="200" required autocomplete="off"></label>
+        <label>Metin arama dili<select id="ct"><option value="simple">Karışık (simple)</option><option value="turkish">Türkçe</option><option value="english">İngilizce</option></select></label>
+        <button class="quiet">Oluştur</button>
+      </form>
+    </div>
+    <div>
+      <div id="drop">
+        <div><b>PDF ya da Markdown bırak</b><span class="dim" id="limit"></span></div>
+        <button class="btn" id="pick" type="button">Dosya seç</button>
+        <input type="file" id="file" accept=".pdf,.md,.markdown" class="vh" tabindex="-1" aria-label="Belge dosyası">
+      </div>
+      <p id="dmsg" class="near" role="status"></p>
+      <div id="list"></div>
+    </div>
+  </div>
+</section>
+
+<section id="v-arama" aria-label="Arama" hidden>
+  <form class="finder" id="find">
+    <label>Sorgu<input type="text" id="sq" maxlength="2000" required></label>
+    <label>Koleksiyon<select id="sc"></select></label>
+    <label>Yöntem<select id="sm"><option value="hybrid_rerank">Hibrit + yeniden sıralama</option><option value="hybrid">Hibrit</option><option value="vector">Yalnızca vektör</option></select></label>
+    <label><span>Sonuç: <output id="ko">5</output></span><input type="range" id="sk" min="1" max="8" value="5"></label>
+    <button class="btn" id="sgo">Ara</button>
+  </form>
+  <p id="smsg" role="status" class="dim note"></p>
+  <svg id="fusion" role="group" aria-label="Vektör ve kelime sıralamalarının RRF ile birleşmesi" height="0"></svg>
+  <div class="hits" id="hits"></div>
+</section>
+
+<section id="v-olcum" aria-label="Ölçüm" hidden>
+  <div class="win" id="win" role="group" aria-label="Zaman aralığı"></div>
+  <p id="mmsg" class="err" role="status" hidden></p>
+  <div id="live">
+    <div class="board">
+      <div class="slab"><h2 class="sub">Sorguların %95'i bu sürede bitti</h2><p class="huge" id="p95"></p><p class="dim" id="p95n"></p>
+        <svg id="spark" class="plot" height="90" role="img" aria-label="Son p95 okumaları"></svg><p class="dim small">Çizgi, bu ekran açıkken yapılan okumalardan birikir. API geçmiş seri vermez.</p></div>
+      <div class="side" id="side"></div>
+    </div>
+    <div class="two">
+      <div><h2 class="sub">Kararlar</h2><div class="split" id="split"></div><ul class="key" id="key"></ul></div>
+      <div><h2 class="sub">Aşama süreleri: p50, p95, p99</h2><svg id="stages" class="plot" height="270" role="img" aria-label="Aşama başına gecikme aralıkları, logaritmik eksen"></svg><p class="dim small">Halka p50, dolu nokta ve yazan değer p95, dik çizgi p99.</p></div>
+    </div>
+  </div>
+  <div class="eval" id="eval"></div>
+</section>
+</main>
+</div>
+</body>
+</html>

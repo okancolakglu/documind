@@ -240,7 +240,33 @@ source_modules = [
     "documind.workers",
     "documind.observability",
 ]
-forbidden_modules = ["documind.ui", "streamlit"]
+forbidden_modules = ["documind.ui", "documind.web", "streamlit"]
+
+[[tool.importlinter.contracts]]
+# Same rule for the web frontend's proxy (ADR-0017).
+name = "Web frontend talks to the API over HTTP only"
+type = "forbidden"
+source_modules = ["documind.web"]
+forbidden_modules = [
+    "fastapi",
+    "sqlalchemy",
+    "redis",
+    "asyncpg",
+    "streamlit",
+    "documind.ui",
+    "documind.main",
+    "documind.core",
+    "documind.api",
+    "documind.domain",
+    "documind.schemas",
+    "documind.models",
+    "documind.db",
+    "documind.repositories",
+    "documind.services",
+    "documind.providers",
+    "documind.workers",
+    "documind.observability",
+]
 
 [[tool.importlinter.contracts]]
 # Concrete adapters are chosen only in providers/factory.py. The chain
