@@ -39,6 +39,7 @@ results are reported with confidence intervals and their limits.
 ```mermaid
 flowchart LR
     UI["Streamlit UI"] -->|HTTP| API
+    WEB["Web frontend<br/>static page + proxy"] -->|HTTP| API
     CL["API clients"] -->|HTTP| API
     API["FastAPI routers<br/>API key check"]
 
@@ -186,6 +187,7 @@ input, call one service and map the result (a review rule, not a contract).
 | [0014](docs/adr/0014-retrieval-tie-break-join.md) | Retrieval joins `documents` by primary key for a stable tie-break key (measured cost +0.8% at 100k chunks). |
 | [0015](docs/adr/0015-api-keys-and-rate-limiting.md) | API keys (constant-time compare), admin-only metrics and cache bypass, Redis fixed-window rate limit with an in-process fallback. |
 | [0016](docs/adr/0016-local-llm-judge.md) | Local LLM judge (`gemma3:12b`, a different family from the generator), with a reliability rule pre-registered before the labels. |
+| [0017](docs/adr/0017-web-frontend-behind-a-proxy.md) | Web frontend as static modules behind an allowlisting proxy, so no API key reaches the browser. |
 
 ## Results
 
@@ -401,9 +403,13 @@ Requirements: Docker with Compose v2.
 
 ```bash
 cp .env.example .env          # optional, the defaults work
-docker compose up --build     # postgres, redis, migrate, api (:8000), worker, ui (:8501)
+docker compose up --build     # postgres, redis, migrate, api (:8000), worker,
+                              # web (:8080), ui (:8501)
 curl http://localhost:8000/ready
 ```
+
+Open <http://localhost:8080> for the web frontend, or <http://localhost:8080/?demo> to see every
+answer state on labelled sample data. The Streamlit UI stays on `:8501`.
 
 Embeddings, reranker and LLM are fakes. Uploads, ingestion and the UI work end to end, and
 `/v1/query` refuses every question. Use it to check the wiring, not answer quality.
@@ -463,7 +469,8 @@ uv run python -m evals.gate check --report evals/reports/<ts>/report.json \
 
 ```
 src/documind/   core/, domain/, api/, schemas/, models/, db/, repositories/, services/,
-                providers/, workers/, observability/, ui/ (Streamlit, HTTP client only)
+                providers/, workers/, observability/, ui/ (Streamlit, HTTP client only),
+                web/ (web frontend and its proxy, HTTP client only)
 migrations/     Alembic
 tests/          unit/ (no infrastructure), integration/ (testcontainers), live/ (opt-in)
 evals/          corpus, datasets, metrics, judges, runner, gate, baselines

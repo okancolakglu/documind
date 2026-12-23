@@ -43,6 +43,7 @@ Concrete adapters are chosen **only** in `providers/factory.py`.
 flowchart LR
     subgraph Clients
         UI["Streamlit UI"]
+        WEB["Web frontend + proxy<br/>(ADR-0017)"]
         EXT["API clients"]
         EVAL["Eval runner"]
     end
@@ -81,6 +82,7 @@ flowchart LR
     RD[("Redis 8 + RediSearch")]
 
     UI --> MW
+    WEB --> MW
     EXT --> MW
     EVAL --> RET
     MW --> RT

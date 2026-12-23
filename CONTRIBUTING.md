@@ -69,7 +69,7 @@ the code, the definition of done and the commands. The design itself is in
 | Cache | Redis 8 (RediSearch vector index for the semantic cache) |
 | ML | sentence-transformers (embeddings + cross-encoder reranker) |
 | Logging | structlog (JSON) |
-| UI | Streamlit |
+| UI | Web frontend (Starlette proxy, plain ES modules; ADR-0017) and Streamlit |
 | Runtime | Docker Compose |
 | Tests | pytest, pytest-asyncio, testcontainers |
 | Quality | ruff, mypy (strict), import-linter |
@@ -112,6 +112,7 @@ src/documind/
   workers/          ingestion worker
   observability/    stopwatch, cost, background log writer
   ui/               Streamlit app, an HTTP client of the API only
+  web/              web frontend: static page and an allowlisting proxy to the API
 evals/              datasets/ (corpus, qa_v1, holdout, injection, cache pairs), metrics/,
                     judges/, baselines/, runner.py, gate.py, full.py, tools/
 migrations/         Alembic
@@ -131,7 +132,7 @@ docs/               architecture.md, adr/, results/, images/, runbooks
 - `documind.providers` does not import `documind.api`, `documind.services`,
   `documind.repositories` or `documind.workers`.
 - Concrete adapters are imported only by `documind.providers.factory`.
-- The UI talks to the API over HTTP only, and no layer depends on the UI.
+- The UIs (`ui`, `web`) talk to the API over HTTP only, and no layer depends on them.
 
 The contracts are in `pyproject.toml` (`[tool.importlinter]`).
 
@@ -149,7 +150,7 @@ uv run pytest -m integration           # integration tests (testcontainers: Post
 uv run pytest -m corpus -s             # acceptance run on the real PDFs (skipped if absent)
 DOCUMIND_LIVE=1 uv run pytest -m live  # live LLM tests (Ollama by default; never in CI)
 
-docker compose up --build              # fake stack: api, worker, postgres, redis, ui
+docker compose up --build              # fake stack: api, worker, postgres, redis, web, ui
 docker compose --profile ml up --build -d          # api-ml (:8001) with bge-m3 + gte, DB documind_ml
 docker compose --profile ml run --rm worker-ml     # batch ingestion job: drains the queue, exits
 UI_API_URL=http://host.docker.internal:8001 docker compose up -d --no-deps ui   # UI against a host API
