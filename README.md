@@ -4,6 +4,9 @@
 answering over a document collection, with verified citations and a preference for refusing
 over guessing.
 
+**[Live demo](https://okancolakglu.github.io/documind/)**: the interface on labelled sample data, with no
+backend. To get answers from your own documents, run the stack ([Quick start](#quick-start)).
+
 **The problem.** A RAG system that answers from documents is only useful if every claim can be
 traced to the source and it says "not in the documents" when that is the truth, and only if
 both are measured. DocuMind ingests PDF and Markdown documents through a
@@ -29,7 +32,7 @@ The web frontend (`src/documind/web`, [ADR-0017](docs/adr/0017-web-frontend-behi
 ties every answer to its source: each citation is drawn as a thread to the quoted passage and
 page, and a refusal says which check stopped it. The interface is in Turkish.
 
-These screenshots show the demo mode (`/?demo`): **labelled sample data, not measurements**. The
+These screenshots show the demo mode ([live](https://okancolakglu.github.io/documind/), or `/?demo` locally): **labelled sample data, not measurements**. The
 exception is the evaluation chart, which shows the results of the frozen report.
 
 ![Ask: an answer with two citations, each linked by a thread to its source passage](docs/images/web/ask-answered.jpg)

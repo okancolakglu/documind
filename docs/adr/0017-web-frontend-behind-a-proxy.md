@@ -1,6 +1,6 @@
 # ADR-0017: Web frontend served by an allowlisting proxy
 
-- **Status:** Accepted (amended 2026-12-23: Streamlit retired)
+- **Status:** Accepted (amended 2026-12-23: Streamlit retired, static demo export)
 - **Date:** 2026-12-23
 - **Related:** [ADR-0005](0005-hallucination-defense-and-guardrails.md), [ADR-0008](0008-observability-and-evaluation.md), [ADR-0015](0015-api-keys-and-rate-limiting.md)
 
@@ -46,6 +46,12 @@ The process has no user login. Anyone who can reach it uses its keys, so Compose
 > removed, with its image, its `ui` extra and the `ui` / `ui-ml` services. `web-ml` serves this
 > frontend against the real-model API. The cache-bypass checkbox went with it; the API option
 > remains for admin clients.
+
+> **Amended 2026-12-23:** `python -m documind.web.export` writes the demo mode as a static site,
+> and `.github/workflows/pages.yml` publishes it to GitHub Pages. The export has no proxy, API or
+> key, keeps the sample-data label and always runs the fixtures. The security policy moves to a
+> meta tag, which cannot carry `frame-ancestors` or the other headers. A public deployment of the
+> real stack is a separate decision: it needs access control first.
 
 ## Alternatives considered
 

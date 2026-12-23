@@ -153,6 +153,7 @@ docker compose up --build              # fake stack: api, worker, postgres, redi
 docker compose --profile ml up --build -d          # api-ml (:8001) with bge-m3 + gte, DB documind_ml
 docker compose --profile ml run --rm worker-ml     # batch ingestion job: drains the queue, exits
 UI_API_URL=http://host.docker.internal:8001 docker compose up -d --no-deps web  # UI against a host API
+uv run python -m documind.web.export site   # static demo site, as .github/workflows/pages.yml publishes it
 uv run alembic upgrade head            # apply migrations
 uv run alembic upgrade head --sql      # render the migration DDL for review (no DB needed)
 python -m documind.workers.ingestion_worker   # the ingestion worker (compose service "worker")

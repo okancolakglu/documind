@@ -3,14 +3,14 @@ import { api as live } from "./api.js";
 import { ask, askIntro, drawThreads, initAsk } from "./ask.js";
 import { demo, questions, sampleQuery } from "./demo.js";
 import { initDocuments, loadCollections, showDocuments } from "./documents.js";
-import { $, h, still } from "./dom.js";
+import { $, demoOnly, h, still } from "./dom.js";
 import { startGround } from "./ground.js";
 import { initMetrics, redrawMetrics, showMetrics } from "./metrics.js";
 import { drawFusion, initSearch, search } from "./search.js";
 
 const VIEWS = ["sor", "belgeler", "arama", "olcum"];
-// Demo mode is chosen in the address only. A failing API never falls back to it.
-const isDemo = new URLSearchParams(location.search).has("demo");
+// Demo mode is chosen in the address, or fixed in the static export. A failing API never falls back to it.
+const isDemo = demoOnly || new URLSearchParams(location.search).has("demo");
 const client = isDemo ? demo : live;
 let view = "";
 
@@ -39,8 +39,8 @@ function route() {
 
 function initDemo() {
   $("demo-label").hidden = false;
-  $("mode").textContent = "Gerçek verilere dön";
-  $("mode").setAttribute("href", "/");
+  $("mode").textContent = demoOnly ? "GitHub'daki kaynak kodu" : "Gerçek verilere dön";
+  $("mode").setAttribute("href", demoOnly ? "https://github.com/okancolakglu/documind" : "/");
   $("picks").hidden = false;
   const buttons = questions.map((q) => h("button", {
     class: "quiet", type: "button", "aria-pressed": "false",
