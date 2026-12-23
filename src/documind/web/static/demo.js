@@ -2,6 +2,13 @@
 // Quotes, page numbers and page counts come from the evaluation corpus; scores, timings, chunk
 // counts and the query log are illustrative. The evaluation report is the real, frozen one.
 import { api } from "./api.js";
+import { demoOnly } from "./dom.js";
+
+async function file(name) {
+  const response = await fetch(`data/${name}.json`);
+  if (!response.ok) throw new Error("Örnek veri dosyası yüklenemedi.");
+  return response.json();
+}
 
 const LAW = "c-law";
 const NIST = "c-nist";
@@ -145,8 +152,8 @@ function aggregate(window) {
 }
 
 export const demo = {
-  config: api.config,
-  evaluation: api.evaluation,
+  config: demoOnly ? () => file("config") : api.config,
+  evaluation: demoOnly ? () => file("evaluation") : api.evaluation,
   collections: async () => ({ items: collections, next_cursor: null }),
   async createCollection(name, ts_config) {
     const created = { id: `c${Date.now()}`, name, ts_config };

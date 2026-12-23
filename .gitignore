@@ -35,3 +35,6 @@ evals/.cache/
 
 # Hugging Face model cache used by the CI eval jobs (HF_HOME)
 .hf/
+
+# Static demo export (python -m documind.web.export site)
+/site/

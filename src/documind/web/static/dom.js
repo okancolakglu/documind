@@ -3,6 +3,8 @@
 // untrusted data and may carry markup or prompt injection (ADR-0005, ADR-0017).
 
 export const $ = (id) => document.getElementById(id);
+/** The static export (documind.web.export): there is no server, only the demo. */
+export const demoOnly = "demoOnly" in document.documentElement.dataset;
 export const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function h(tag, props = {}, ...children) {
